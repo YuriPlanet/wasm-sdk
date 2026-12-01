@@ -9,6 +9,8 @@
 import { runScenarioStart, runRules, runFrame, runEvents, runDecide, runMessage } from "@vera20k/sdk/assembly/triggers";
 // Loads the compiler's `abort` handler (`--use abort=`, bin/vera20k.js).
 import "@vera20k/sdk/assembly/abort";
+// The minimal runtime's collection, at the end of a frame (collect.ts).
+import { afterFrame } from "@vera20k/sdk/assembly/collect";
 
 export function on_scenario_start(): void {
   runScenarioStart();
@@ -20,6 +22,7 @@ export function on_rules(): void {
 
 export function on_frame(): void {
   runFrame();
+  afterFrame();
 }
 
 export function on_events(ptr: i32, count: i32): void {

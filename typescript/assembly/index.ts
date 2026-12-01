@@ -11,3 +11,4 @@ export * from "./generated/decisions";
 export * from "./decide";
 export * from "./ini";
 export * from "./notify";
+export { memoryBytes } from "./collect";
