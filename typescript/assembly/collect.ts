@@ -16,6 +16,8 @@ export function afterFrame(): void {
   frames++;
   if (frames < COLLECT_EVERY) return;
   frames = 0;
+  // @ts-ignore: an AssemblyScript runtime builtin (`std/assembly/rt/index.d.ts`),
+  // outside the declarations `tsc` type-checks against.
   __collect();
 }
 
