@@ -1,0 +1,11 @@
+{
+  "extends": "../../typescript/tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@vera20k/sdk": ["../../typescript/index.ts"],
+      "@vera20k/sdk/*": ["../../typescript/*"]
+    }
+  },
+  "include": ["*/src/**/*.ts", "*/*/src/**/*.ts"]
+}
