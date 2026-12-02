@@ -26,6 +26,12 @@ const startHooks = new Array<usize>();
 const renderHooks = new Array<usize>();
 const eventKinds = new Array<i32>();
 const eventFns = new Array<usize>();
+/**
+ * The kinds some handler takes, a bit each: every frame may deliver up to
+ * 1,024 events, most of them `SimEvent`s the module may not want, so an
+ * event of a kind nobody takes costs a load and a test.
+ */
+let wanted: u32 = 0;
 
 /** Runs `fn` once the match interface is built (and again after a rejoining player's catch-up). */
 export function onStart(fn: () => void): void {
@@ -45,6 +51,7 @@ export function onRender(fn: (dt: f32, alpha: f32) => void): void {
 export function onClientEvent<T>(kind: ClientEvent, fn: (e: T) => void): void {
   eventKinds.push(<i32>kind);
   eventFns.push(changetype<usize>(fn));
+  if (<u32>kind < 32) wanted |= <u32>1 << <u32>kind;
 }
 
 /** @internal `client_on_start`. */
@@ -64,6 +71,7 @@ export function runClientEvents(ptr: usize, count: i32): void {
   for (let i = 0; i < count; i++) {
     const record = ptr + <usize>(i * sys.CLIENT_EVENT_RECORD_BYTES);
     const kind = load<i32>(record, sys.CR_KIND);
+    if (<u32>kind < 32 && (wanted & (<u32>1 << <u32>kind)) == 0) continue;
     for (let j = 0; j < eventKinds.length; j++) {
       if (unchecked(eventKinds[j]) == kind) changetype<(e: usize) => void>(unchecked(eventFns[j]))(record);
     }

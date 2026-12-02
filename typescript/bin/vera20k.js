@@ -28,10 +28,15 @@ import { actionKey } from "./keys.js";
 
 const SDK = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The SDK's delivery area: from address 8 below the 1 KiB the compiler leaves free (`--memoryBase 1024`). */
+/**
+ * The SDK's delivery area: from address 8 below the 32 KiB the compiler leaves
+ * free (`--memoryBase`). A frame may deliver up to 1,024 events (a
+ * `SimEvent` is 152 bytes with its record), and each `on_events` call is one
+ * area full: a large area makes few calls.
+ */
 const DELIVERY_OFFSET = 8;
-const DELIVERY_BYTES = 1016;
-const MEMORY_BASE = 1024;
+const DELIVERY_BYTES = 32760;
+const MEMORY_BASE = 32768;
 
 const WORLDS = {
   rules: { exports: "assembly/exports.ts", start: "vera_init", out: "build/rules.wasm", abort: "simAbort" },
