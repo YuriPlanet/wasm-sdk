@@ -1,4 +1,4 @@
-//! The module of the modding tutorial (docs/en/wasm-modules/rust-tutorial.zh-CN.md):
+//! The module of the modding tutorial (<https://github.com/YuriPlanet/vera20k/blob/main/docs/en/wasm-modules/rust-tutorial.md>):
 //! whoever kills a GI or a conscript gets 200 credits.
 #![no_std]
 

@@ -1,5 +1,5 @@
 // "Meteor Storm", a playtest `rules.wasm` about the map itself, the same as
-// the Rust SDK's `sdk/examples/meteor-storm`: cells, timers, randomness and
+// the Rust SDK's `examples/rust/meteor-storm`: cells, timers, randomness and
 // the stock trigger actions.
 //
 // - A `Timer` trigger (`Trigger.every`) delivers a record every 45 seconds;

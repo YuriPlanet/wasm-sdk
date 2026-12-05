@@ -1,5 +1,5 @@
 // A `rules.wasm` built with the TypeScript SDK: the same module as the Rust
-// SDK's `sdk/examples/minimal-rules`. Every 15th frame it pays house 0 100
+// SDK's `examples/rust/minimal-rules`. Every 15th frame it pays house 0 100
 // credits and logs it; on frame 30 it sets Red Alert 2 local variable 5.
 // The engine test `sim::ext_modules::tests::a_rust_built_module_runs` runs
 // either build.

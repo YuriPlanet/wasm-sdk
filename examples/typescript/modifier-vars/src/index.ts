@@ -1,5 +1,5 @@
 // A `rules.wasm` that uses a modifier and declared variables, the same as
-// the Rust SDK's `sdk/examples/modifier-vars`.
+// the Rust SDK's `examples/rust/modifier-vars`.
 //
 // At scenario start it doubles the firepower of the first object for 30
 // frames, marks that object in an object variable and raises the global

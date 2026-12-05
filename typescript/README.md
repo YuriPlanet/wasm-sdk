@@ -2,14 +2,14 @@
 
 Write VERA20K simulation modules (`rules.wasm`) and client modules (`ui.wasm`) in TypeScript. The SDK compiles them to Wasm ahead of time with [AssemblyScript](https://www.assemblyscript.org), pinned to exactly 0.28.20, as RFC 0001 section 5a specifies. The game loads the compiled module like any other. TypeScript never reaches the game.
 
-It has the same capabilities as the Rust SDK (`sdk/rust/vera20k-sdk`), under TypeScript names. The property, event and action tables, and the event and decision views, are generated from the Rust SDK (`npm run tables`). An engine test checks the property table against the engine's own.
+It has the same capabilities as the Rust SDK (`rust/vera20k-sdk`), under TypeScript names. The property, event and action tables, and the event and decision views, are generated from the Rust SDK (`npm run tables`). An engine test checks the property table against the engine's own.
 
 ## Start a module
 
 ```sh
 # from a checkout of the repository (the package is not published yet):
-cd sdk/typescript && npm install && cd -
-node sdk/typescript/bin/vera20k.js init my-module   # or: init my-ui --ui
+cd typescript && npm install && cd -
+node typescript/bin/vera20k.js init my-module   # or: init my-ui --ui
 cd my-module
 npm install
 npm run build                     # build/rules.wasm
@@ -88,8 +88,9 @@ The code is AssemblyScript-compatible TypeScript. Both `tsc` and the compiler ac
 `npm test` builds every example, type-checks them, and checks each module's imports and sections. The engine runs the built examples when the test environment names them:
 
 ```sh
-cd sdk/typescript && npm install && npm test
+cd typescript && npm install && npm test
 E=$PWD/../examples/typescript
+cd <vera20k checkout>
 VERA20K_TEST_RULES_WASM=$E/minimal-rules/build/rules.wasm \
 VERA20K_TEST_DECIDE_WASM=$E/decide-damage/build/rules.wasm \
 VERA20K_TEST_TS_WASM=$E/minimal-rules/build/rules.wasm:$E/tutorial-bounty/build/rules.wasm:$E/decide-damage/build/rules.wasm \

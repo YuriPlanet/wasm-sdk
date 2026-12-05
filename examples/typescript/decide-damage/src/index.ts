@@ -1,5 +1,5 @@
 // A `rules.wasm` with a decision trigger (RFC 0001 section 6f), the same as
-// the Rust SDK's `sdk/examples/decide-damage`. At scenario start it makes
+// the Rust SDK's `examples/rust/decide-damage`. At scenario start it makes
 // one `TakeDamage` decision trigger and binds it to every object on the
 // map; each hit then asks `halve` synchronously, before the damage is
 // written, and the object takes half.

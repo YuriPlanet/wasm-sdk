@@ -1,5 +1,5 @@
 // "INI Academy", a demo `rules.wasm` for INI names a module registers
-// (RFC 0001 section 6h), the same as the Rust SDK's `sdk/examples/ini-academy`.
+// (RFC 0001 section 6h), the same as the Rust SDK's `examples/rust/ini-academy`.
 // The modder configures everything in the mod's `rulesmd.ini`; the module
 // only implements it:
 //

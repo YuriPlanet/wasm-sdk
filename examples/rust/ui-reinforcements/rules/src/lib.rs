@@ -5,7 +5,7 @@
 //! reads to hide the button. It also notifies the sender's player
 //! (`Reinforced`), whose client module plays EVA speech.
 //!
-//! Build with `cargo build --release` in `sdk/examples/ui-reinforcements`,
+//! Build with `cargo build --release` in `examples/rust/ui-reinforcements`,
 //! then rename `target/wasm32-unknown-unknown/release/ui_reinforcements_rules.wasm`
 //! to `rules.wasm`; `ui_reinforcements_ui.wasm` is the map's `ui.wasm`.
 #![no_std]

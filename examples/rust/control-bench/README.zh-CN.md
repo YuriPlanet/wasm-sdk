@@ -14,7 +14,7 @@
 ## 运行
 
 ```sh
-cd sdk/examples/rust/control-bench && cargo build --release
+cd examples/rust/control-bench && cargo build --release
 # 在引擎仓库根目录：
 VERA20K_TEST_CONTROL_BENCH=<wasm 绝对路径> \
 RA2_DIR=<原版目录> python3 -m tools.cargo_run -- test --locked -p vera20k-core --lib \

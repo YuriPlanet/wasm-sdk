@@ -1,5 +1,5 @@
 // "AI Takeover", a demo `rules.wasm` for driving a house (RFC 0001
-// section 6i), the same as the Rust SDK's `sdk/examples/ai-takeover`: the
+// section 6i), the same as the Rust SDK's `examples/rust/ai-takeover`: the
 // module claims every computer house and plays it with a small scripted
 // AI, through orders only (no `CreateObject`).
 //

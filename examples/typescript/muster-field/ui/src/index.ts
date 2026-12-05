@@ -1,6 +1,6 @@
 // "Muster Field"'s `ui.wasm`: the camp on panels, and a button for every
 // key of the game (RFC 0001 section 10). The port of the Rust SDK's
-// `sdk/examples/muster-field/ui`.
+// `examples/rust/muster-field/ui`.
 //
 // - Top right, beside the sidebar: the wave and what it brings, banners,
 //   camp, company and the supplies taken; in a battle, both sides'

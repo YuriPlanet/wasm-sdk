@@ -1,6 +1,6 @@
 // The module of the TypeScript modding tutorial
-// (docs/en/wasm-modules/ts-tutorial.zh-CN.md), the same as the Rust SDK's
-// `sdk/examples/tutorial-bounty`: whoever kills a GI or a conscript gets
+// (https://github.com/YuriPlanet/vera20k/blob/main/docs/en/wasm-modules/ts-tutorial.md), the same as the Rust SDK's
+// `examples/rust/tutorial-bounty`: whoever kills a GI or a conscript gets
 // 200 credits.
 import {
   Action, Event, KilledEvent, NO_HANDLE, Rules, Status, Techno, Trigger,

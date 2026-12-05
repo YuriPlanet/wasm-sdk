@@ -1,6 +1,6 @@
 # IniAura：用 INI 配置光环
 
-演示"模块注册 INI"（[RFC 0001 第 6h 节](../../../../docs/en/rfcs/0001-wasm-extension-modules.zh-CN.md#6h-ini-注册)）：模块只提供积木，光环全部由 modder 在 INI 里写，代码里没有任何写死的光环。
+演示"模块注册 INI"（[RFC 0001 第 6h 节](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/rfcs/0001-wasm-extension-modules.md#6h-ini-注册)）：模块只提供积木，光环全部由 modder 在 INI 里写，代码里没有任何写死的光环。
 
 ## 模块注册的名字
 
@@ -32,7 +32,7 @@
 
 ## 使用
 
-1. 在 `sdk/typescript` 下 `npm install`，再 `node bin/vera20k.js build ../examples/typescript/ini-aura`，得到 `build/rules.wasm`（TypeScript 写的，和 Rust 版 `sdk/examples/rust/ini-aura` 行为相同）；变量 `AuraSeen` 在 `vera.json` 里声明。
+1. 在 `typescript` 下 `npm install`，再 `node bin/vera20k.js build ../examples/typescript/ini-aura`，得到 `build/rules.wasm`（TypeScript 写的，和 Rust 版 `examples/rust/ini-aura` 行为相同）；变量 `AuraSeen` 在 `vera.json` 里声明。
 2. 用 **Options → Mods → New Mod** 新建 mod（带完整的原版 `rulesmd.ini`），把本目录 `rulesmd.ini` 的内容并进去：`[MTNK]` 等已有节只加键。
 3. 放入 `rules.wasm` 和 `mod.ini`，开一局遭遇战。
 
