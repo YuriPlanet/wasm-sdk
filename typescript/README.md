@@ -40,7 +40,7 @@ onScenarioStart((): void => {
 - Writes the `vera.*` custom sections:
   - `vera.actions` from the `namedAction("Name", fn)` string literals;
   - `vera.vars` and `vera.notify` from `vera.json`;
-  - `vera.delivery`, the delivery area at bytes 8..1024. The build reserves that range with `--memoryBase 1024`.
+  - `vera.delivery`, the delivery area at bytes 8..32768. The build reserves that range with `--memoryBase 32768`. A frame can bring a client module up to 1,024 events (`SimEvent`s of its player's objects arrive whether or not it takes them), and a large area delivers them in few calls; events of a kind no `onClientEvent` handler takes are skipped at a load and a test.
 - Generates `src/generated/vars.ts` and `notify.ts` from `vera.json`.
 
 `vera.json`:
@@ -51,9 +51,16 @@ onScenarioStart((): void => {
   "entry": "src/index.ts",
   "out": "build/rules.wasm",
   "vars": [{ "name": "Wave", "scope": "global", "visibility": "public", "initial": 1 }],
-  "notify": ["WaveStarted"]
+  "notify": ["WaveStarted"],
+  "runtime": "incremental"
 }
 ```
+
+`runtime` picks how the module's memory is collected:
+
+- `"incremental"` (the default) collects garbage by itself and keeps a shadow stack, which every access to an object pays for in operations.
+- `"minimal"` has no shadow stack. The SDK collects at the end of a frame export (`on_frame`, `client_on_render`) every 150 frames, when no reference is on the stack; a decision or an event batch never collects. Code runs far cheaper.
+- `"stub"` never collects: memory taken is never given back. It suits a module that allocates only as it starts and keeps its state in fixed arrays, allocating nothing per frame; `memoryBytes()` tells how much memory the module holds.
 
 ## TypeScript rules
 
