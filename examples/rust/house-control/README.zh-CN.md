@@ -1,6 +1,6 @@
 # House Control（所属方生产控制）
 
-演示 [RFC 0001](../../../../docs/en/rfcs/0001-wasm-extension-modules.zh-CN.md) 0.3.0 新增的所属方生产控制，以及用客户端模块做一个小侧边栏。一个 mod 覆盖全部新接口：
+演示 [RFC 0001](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/rfcs/0001-wasm-extension-modules.md) 0.3.0 新增的所属方生产控制，以及用客户端模块做一个小侧边栏。一个 mod 覆盖全部新接口：
 
 | 面板按钮 | 消息 | 用到的接口 |
 | --- | --- | --- |
@@ -22,7 +22,7 @@
 ## 构建与安装
 
 ```sh
-cd sdk/examples/rust/house-control
+cd examples/rust/house-control
 cargo build --release
 ```
 

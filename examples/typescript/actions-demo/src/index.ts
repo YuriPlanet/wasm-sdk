@@ -1,5 +1,5 @@
 // A `rules.wasm` that runs actions, the same as the Rust SDK's
-// `sdk/examples/actions-demo`.
+// `examples/rust/actions-demo`.
 //
 // At scenario start it kills the first infantryman on the map, damages the
 // first vehicle with the `Super` warhead, heals it and orders it to guard,

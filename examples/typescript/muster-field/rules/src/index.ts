@@ -1,5 +1,5 @@
 // "Muster Field", a playtest `rules.wasm` (RFC 0001 preview), the port of
-// the Rust SDK's `sdk/examples/muster-field`: a small auto-battler against
+// the Rust SDK's `examples/rust/muster-field`: a small auto-battler against
 // one computer house, played with ordinary unit orders or with its
 // `ui.wasm`'s panels. Its play follows the 红警酒馆 of MK, a Bilibili
 // creator (README.md); it is a demonstration, not to be published as a mod

@@ -1,5 +1,5 @@
 // `ui.wasm` of the round trip in RFC 0001 section 10, the same as the Rust
-// SDK's `sdk/examples/ui-reinforcements/ui`: a "buy reinforcements"
+// SDK's `examples/rust/ui-reinforcements/ui`: a "buy reinforcements"
 // button. A click sends message type 1 to the map's `rules.wasm`; each
 // render frame the button shows only while this player's
 // `ReinforcementsBought` is 0, so it hides once the simulation delivered

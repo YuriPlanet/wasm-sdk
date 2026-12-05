@@ -1,5 +1,5 @@
 // "Trigger Lab", a playtest `rules.wasm`, the same as the Rust SDK's
-// `sdk/examples/trigger-lab`: a tour of the trigger system for the human
+// `examples/rust/trigger-lab`: a tour of the trigger system for the human
 // player, each trigger announcing itself in the message list.
 //
 // - `Birth` bound to types, with a subject clause on `Owner`, an immediate

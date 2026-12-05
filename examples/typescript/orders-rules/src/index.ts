@@ -1,5 +1,5 @@
 // A `rules.wasm` with rules access and house orders, the same as the Rust
-// SDK's `sdk/examples/orders-rules`.
+// SDK's `examples/rust/orders-rules`.
 //
 // In `onRules` it doubles the GI's (`E1`) `Strength`. On its first frame
 // with a computer house that has a vehicle, it orders that vehicle two

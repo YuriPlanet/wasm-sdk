@@ -1,5 +1,5 @@
 // `rules.wasm` of the round trip in RFC 0001 section 10, the same as the
-// Rust SDK's `sdk/examples/ui-reinforcements/rules`: the client module's
+// Rust SDK's `examples/rust/ui-reinforcements/rules`: the client module's
 // button sends message type 1; this module checks it, creates a Rhino tank
 // (`HTNK`) for the sender at waypoint 3, takes 2000 credits and sets the
 // sender's `ReinforcementsBought` variable, which the client module reads

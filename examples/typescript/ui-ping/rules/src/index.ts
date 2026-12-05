@@ -1,5 +1,5 @@
 // `rules.wasm` of the client module network test, the same as the Rust
-// SDK's `sdk/examples/ui-ping/rules`: every `Ping` message (one byte, 7)
+// SDK's `examples/rust/ui-ping/rules`: every `Ping` message (one byte, 7)
 // gives its sender one credit and notifies the sender's player with
 // `Pong`. The credit puts each message into the state hash, so a room whose
 // machines disagree about a message desyncs.

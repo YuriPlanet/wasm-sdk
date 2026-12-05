@@ -1,5 +1,5 @@
 // A `rules.wasm` with a runtime trigger (RFC 0001 sections 6a and 7), the
-// same as the Rust SDK's `sdk/examples/panic-triggers`.
+// same as the Rust SDK's `examples/rust/panic-triggers`.
 //
 // At scenario start it makes one repeating `TakeDamage` trigger whose
 // module action is `OnHit`, and binds it to every object on the map. Each

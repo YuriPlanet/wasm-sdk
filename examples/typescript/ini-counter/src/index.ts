@@ -1,5 +1,5 @@
 // "IniCounter", a demo mod for the INI names a module registers (RFC 0001
-// section 6h), the same as the Rust SDK's `sdk/examples/ini-counter`: the
+// section 6h), the same as the Rust SDK's `examples/rust/ini-counter`: the
 // modder writes INI (`rulesmd.ini` beside this folder), the module
 // implements it.
 //

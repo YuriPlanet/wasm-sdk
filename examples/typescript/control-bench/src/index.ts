@@ -1,5 +1,5 @@
 // "Control Bench", the TypeScript port of the Rust SDK's
-// `sdk/examples/control-bench`: one `rules.wasm` that reaches nearly every
+// `examples/rust/control-bench`: one `rules.wasm` that reaches nearly every
 // control point the engine offers and logs a line `DEMO-OK <mark>` the
 // first time each one works. It is a test fixture, not a game: it spawns
 // its own units next to the player's start and drives them itself, so a

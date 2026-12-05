@@ -13,14 +13,14 @@
 
 ## 运行
 
-这是 Rust 版 `sdk/examples/rust/control-bench` 的 TypeScript（AssemblyScript）移植：同样的标记、
+这是 Rust 版 `examples/rust/control-bench` 的 TypeScript（AssemblyScript）移植：同样的标记、
 同样的日志行，引擎测试可以直接跑这个构建。
 
 ```sh
-cd sdk/typescript && npm install
+cd typescript && npm install
 node bin/vera20k.js build ../examples/typescript/control-bench   # ../examples/typescript/control-bench/build/rules.wasm
 # 在引擎仓库根目录：
-VERA20K_TEST_CONTROL_BENCH=$PWD/sdk/typescript/examples/control-bench/build/rules.wasm \
+VERA20K_TEST_CONTROL_BENCH=<本仓库目录>/examples/typescript/control-bench/build/rules.wasm \
 RA2_DIR=<原版目录> python3 -m tools.cargo_run -- test --locked -p vera20k-core --lib \
   control_bench_reaches_every_mark -- --nocapture
 ```

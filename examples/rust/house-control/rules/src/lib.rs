@@ -15,7 +15,7 @@
 //! The house's switches are the bits of its `HouseControl.State` variable,
 //! the world's BuildSpeed is `HouseControl.FastWorld`; the client panel
 //! reads both. Build with `cargo build --release` in
-//! `sdk/examples/house-control`, then copy
+//! `examples/rust/house-control`, then copy
 //! `target/wasm32-unknown-unknown/release/house_control_rules.wasm` to the
 //! mod folder as `rules.wasm` (README).
 #![no_std]

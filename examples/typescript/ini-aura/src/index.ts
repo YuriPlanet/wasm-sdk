@@ -1,5 +1,5 @@
 // "IniAura", a demo `rules.wasm` for RFC 0001 section 6h, the same as the
-// Rust SDK's `sdk/examples/ini-aura`: the module supplies building blocks,
+// Rust SDK's `examples/rust/ini-aura`: the module supplies building blocks,
 // the modder writes every aura in INI. Nothing about a particular aura is
 // in this code.
 //

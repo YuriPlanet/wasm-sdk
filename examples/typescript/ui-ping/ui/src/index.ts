@@ -1,5 +1,5 @@
 // `ui.wasm` of the client module network test, the same as the Rust SDK's
-// `sdk/examples/ui-ping/ui`: 120 render frames after the match starts it
+// `examples/rust/ui-ping/ui`: 120 render frames after the match starts it
 // sends one `Ping` message by itself, and logs when the simulation's `Pong`
 // arrives. Spectators send nothing.
 import {

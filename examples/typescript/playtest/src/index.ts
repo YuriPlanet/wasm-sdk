@@ -1,5 +1,5 @@
 // A `rules.wasm` to try in a skirmish, the same as the Rust SDK's
-// `sdk/examples/playtest`, with effects a player sees:
+// `examples/rust/playtest`, with effects a player sees:
 //
 // - at the start it says what it does in the message list;
 // - every 30 seconds (450 frames) each human player gets 1000 credits;

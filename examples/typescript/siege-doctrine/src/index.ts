@@ -1,5 +1,5 @@
 // "Siege Doctrine", a playtest `rules.wasm` about the game's rules and its
-// decisions, the same as the Rust SDK's `sdk/examples/siege-doctrine`:
+// decisions, the same as the Rust SDK's `examples/rust/siege-doctrine`:
 //
 // - `onRules`: reads and rewrites rules while they load. Base defenses
 //   (pillbox, sentry gun, prism tower, tesla coil, flak cannon) get twice

@@ -1,6 +1,6 @@
 // "Veteran's Fury", a playtest `rules.wasm` that combines several module
 // features in one skirmish, the same as the Rust SDK's
-// `sdk/examples/veteran-fury`:
+// `examples/rust/veteran-fury`:
 //
 // - Bounty: a human player's unit that kills a common infantry or tank
 //   earns its house 150 credits (a `Killed` trigger bound to types).
