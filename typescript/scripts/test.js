@@ -86,6 +86,17 @@ try {
   writeFileSync(join(project, "vera.json"), JSON.stringify({ vars: [{ name: "Gold", scope: "house" }] }));
   assert.throws(() => generate(project), /hand-written source/);
   assert.equal(readFileSync(vars, "utf8"), handWritten);
+
+  // vera.json `runtime` picks the compiler's runtime: the collecting frame
+  // export builds with each one, and a name it does not know is refused.
+  writeFileSync(join(project, "src/index.ts"), 'import { onFrame, Every, memoryBytes } from "@vera20k/sdk"; let held: i64 = 0; onFrame(new Every(1), (): void => { held = memoryBytes(); });');
+  for (const runtime of ["incremental", "minimal", "stub"]) {
+    writeFileSync(join(project, "vera.json"), JSON.stringify({ runtime }));
+    const module = new WebAssembly.Module(readFileSync(await build(project)));
+    check(WebAssembly.Module.exports(module).some((e) => e.name === "on_frame"), `runtime ${runtime}: no on_frame export`);
+  }
+  writeFileSync(join(project, "vera.json"), JSON.stringify({ runtime: "full" }));
+  await assert.rejects(build(project), /runtime must be one of/);
 } finally {
   rmSync(project, { recursive: true, force: true });
 }

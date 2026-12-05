@@ -29,3 +29,4 @@ export {
 } from "../core";
 export { EventRecord } from "../records";
 export { Event } from "../generated/events";
+export { memoryBytes } from "../collect";

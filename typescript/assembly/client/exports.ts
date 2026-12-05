@@ -9,6 +9,8 @@
 import { runStart, runRender, runClientEvents } from "@vera20k/sdk/assembly/client/events";
 // Loads the compiler's `abort` handler (`--use abort=`, bin/vera20k.js).
 import "@vera20k/sdk/assembly/abort";
+// The minimal runtime's collection, at the end of a frame (collect.ts).
+import { afterFrame } from "@vera20k/sdk/assembly/collect";
 
 export function client_on_start(): void {
   runStart();
@@ -16,6 +18,7 @@ export function client_on_start(): void {
 
 export function client_on_render(dt: f32, alpha: f32): void {
   runRender(dt, alpha);
+  afterFrame();
 }
 
 export function client_on_events(ptr: i32, count: i32): void {
