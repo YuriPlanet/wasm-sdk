@@ -21,6 +21,9 @@ RA2_DIR=<原版目录> python3 -m tools.cargo_run -- test --locked -p vera20k-co
   control_bench_reaches_every_mark -- --nocapture
 ```
 
+模块要在本目录里构建（不要设 `CARGO_TARGET_DIR`）：测试从模块文件往上找第一个有 `mod.ini` 的目录，
+读那里的 `mod.ini`、`rulesmd.ini` 和 `map.ini`。
+
 测试按真实 mod 的方式加载：在临时目录里做一个 mod 文件夹，放入 `rules.wasm`（这个模块）、
 `mod.ini`、`rulesmd.ini`（原版 `rulesmd.ini` 并进本目录的 `rulesmd.ini`：mod 的 `rulesmd.ini`
 会整个顶替原版的，所以要并进完整的一份）和 `ControlBench.map`，再选这个 mod 开一局。

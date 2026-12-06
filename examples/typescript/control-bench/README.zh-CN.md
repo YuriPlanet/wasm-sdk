@@ -25,7 +25,8 @@ RA2_DIR=<原版目录> python3 -m tools.cargo_run -- test --locked -p vera20k-co
   control_bench_reaches_every_mark -- --nocapture
 ```
 
-测试读的 `mod.ini`、`rulesmd.ini`、`map.ini` 来自 Rust 版目录；本目录的同名文件是它们的副本，内容一致。
+测试从模块文件往上找第一个有 `mod.ini` 的目录，读那里的 `mod.ini`、`rulesmd.ini`、`map.ini`：按上面的命令构建时就是本目录。
+这几个文件是 Rust 版目录里同名文件的副本，内容一致。
 声明变量（`BenchWave`、`BenchScore`、`BenchTag`）写在 `vera.json` 里。
 
 测试按真实 mod 的方式加载：在临时目录里做一个 mod 文件夹，放入 `rules.wasm`（这个模块）、
