@@ -1,0 +1,28 @@
+<Project>
+  <!-- Import only into the Wasm projects, not the file-based .NET build tool. -->
+  <Import Project="Vera20k.NetWasm.props" />
+  <PropertyGroup Condition="'$(VeraDesktopMSBuild)' == 'true'">
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <NoStdLib>true</NoStdLib>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Pin the compatible SDK independently of the template's package version. -->
+    <PackageReference Include="Vera20k.Sdk" Version="[0.1.0-preview.1]">
+      <ExcludeAssets Condition="'$(VeraDesktopMSBuild)' == 'true'">all</ExcludeAssets>
+      <GeneratePathProperty Condition="'$(VeraDesktopMSBuild)' == 'true'">true</GeneratePathProperty>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(VeraDesktopMSBuild)' == 'true'">
+    <!-- Keep IntelliSense on the guest API surface, not the desktop framework. -->
+    <PackageReference Include="NetWasm.Ref;NetWasm.App.Ref" Version="[$(VeraNetWasmVersion)]" ExcludeAssets="all" GeneratePathProperty="true" />
+    <Reference Include="$(PkgNetWasm_Ref)/ref/net10.0-netwasm/NetWasm.CoreLib.dll" Private="false" Condition="'$(PkgNetWasm_Ref)' != ''" />
+    <Reference Include="$(PkgNetWasm_App_Ref)/ref/net10.0-netwasm/*.dll" Private="false" Condition="'$(PkgNetWasm_App_Ref)' != ''" />
+    <Reference Include="$(PkgVera20k_Sdk)/lib/net10.0-netwasm1.0/Vera20k.Sdk.dll" Private="false" Condition="'$(PkgVera20k_Sdk)' != ''" />
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>netwasm1.0</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

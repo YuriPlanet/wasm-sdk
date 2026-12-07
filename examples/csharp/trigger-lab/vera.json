@@ -1,0 +1,18 @@
+{
+  "vars": [
+    {
+      "name": "Built",
+      "scope": "house",
+      "visibility": "public",
+      "initial": 0
+    }
+  ],
+  "actions": [
+    "OnBirth",
+    "OnFirstShot",
+    "OnBoard",
+    "OnRich",
+    "OnFlag",
+    "OnMcvMoved"
+  ]
+}

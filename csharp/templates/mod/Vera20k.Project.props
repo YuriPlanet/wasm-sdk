@@ -1,0 +1,13 @@
+<Project>
+  <!-- Keep the SDK imports in the .csproj files so Visual Studio recognizes them before evaluation. -->
+  <PropertyGroup>
+    <VeraNetWasmVersion>0.16.1</VeraNetWasmVersion>
+    <!-- The desktop MSBuild host cannot run the NetWasm SDK's .NET tasks in-process. -->
+    <VeraDesktopMSBuild Condition="'$(MSBuildRuntimeType)' == 'Full'">true</VeraDesktopMSBuild>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(VeraDesktopMSBuild)' == 'true'">
+    <!-- Do not let Visual Studio's restore overwrite the Wasm restore graph. -->
+    <BaseIntermediateOutputPath>obj/vs/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/vs/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

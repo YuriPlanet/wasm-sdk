@@ -1,0 +1,53 @@
+<Project>
+  <PropertyGroup>
+    <VeraSdkRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</VeraSdkRoot>
+    <VeraConfig Condition="'$(VeraConfig)' == ''">$(MSBuildProjectDirectory)/../vera.json</VeraConfig>
+    <VeraOutputDirectory Condition="'$(VeraOutputDirectory)' == ''">$(MSBuildProjectDirectory)/../build</VeraOutputDirectory>
+    <VeraToolsDirectory>$(MSBuildProjectDirectory)/obj/vera-tools/source/tools</VeraToolsDirectory>
+    <VeraModuleType Condition="'$(VeraModuleType)' == ''">Mod</VeraModuleType>
+  </PropertyGroup>
+  <Target Name="VeraPrepareTools">
+    <Copy SourceFiles="$(VeraSdkRoot)/tools/vera.cs;$(VeraSdkRoot)/tools/abi.json" DestinationFolder="$(VeraToolsDirectory)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="VeraWriteExports" BeforeTargets="CoreCompile" DependsOnTargets="VeraPrepareTools">
+    <PropertyGroup>
+      <VeraExportsPath>$(IntermediateOutputPath)VeraModuleExports.g.cs</VeraExportsPath>
+    </PropertyGroup>
+    <Exec Command="dotnet run --file &quot;$(VeraToolsDirectory)/vera.cs&quot; --artifacts-path &quot;$(MSBuildProjectDirectory)/obj/vera-tools&quot; -- exports &quot;$(VeraWorld)&quot; &quot;$(VeraModuleType)&quot; &quot;$(VeraExportsPath)&quot;" />
+    <ItemGroup>
+      <Compile Include="$(VeraExportsPath)" />
+      <FileWrites Include="$(VeraExportsPath)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="VeraScalarCoreLib" DependsOnTargets="VeraPrepareTools" BeforeTargets="NetWasmWriteCompilationIdentity" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <VeraScalarCoreLibPath>$(MSBuildProjectDirectory)/obj/vera-corelib/NetWasm.CoreLib.dll</VeraScalarCoreLibPath>
+    </PropertyGroup>
+    <Exec Command="dotnet run --file &quot;$(VeraToolsDirectory)/vera.cs&quot; --artifacts-path &quot;$(MSBuildProjectDirectory)/obj/vera-tools&quot; -- scalar-corelib &quot;$(NetWasmRuntimeCoreLibPath)&quot; &quot;$(VeraScalarCoreLibPath)&quot;" />
+    <PropertyGroup>
+      <NetWasmRuntimeCoreLibPath>$(VeraScalarCoreLibPath)</NetWasmRuntimeCoreLibPath>
+    </PropertyGroup>
+  </Target>
+  <Target Name="VeraReserveDelivery" BeforeTargets="NetWasmRuntimePackMaterialize" DependsOnTargets="VeraPrepareTools;NetWasmCompileCoreModule" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <VeraOriginalRuntimeLayoutPath>$(NetWasmRuntimeLayoutPath)</VeraOriginalRuntimeLayoutPath>
+      <VeraRuntimeLayoutPath>$(NetWasmRuntimeLayoutPath).vera.json</VeraRuntimeLayoutPath>
+    </PropertyGroup>
+    <Exec Command="dotnet run --file &quot;$(VeraToolsDirectory)/vera.cs&quot; --artifacts-path &quot;$(MSBuildProjectDirectory)/obj/vera-tools&quot; -- prepare &quot;$(NetWasmRuntimeLayoutPath)&quot; &quot;$(VeraRuntimeLayoutPath)&quot;" />
+    <PropertyGroup>
+      <NetWasmRuntimeLayoutPath>$(VeraRuntimeLayoutPath)</NetWasmRuntimeLayoutPath>
+    </PropertyGroup>
+  </Target>
+  <Target Name="VeraRestoreRuntimeLayout" AfterTargets="NetWasmRuntimePackMaterialize">
+    <PropertyGroup>
+      <NetWasmRuntimeLayoutPath>$(VeraOriginalRuntimeLayoutPath)</NetWasmRuntimeLayoutPath>
+    </PropertyGroup>
+  </Target>
+  <Target Name="VeraBuildModule" DependsOnTargets="VeraPrepareTools" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(VeraWorld)' != 'rules' and '$(VeraWorld)' != 'ui'" Text="VeraWorld must be rules or ui." />
+    <Exec Command="dotnet run --file &quot;$(VeraToolsDirectory)/vera.cs&quot; --artifacts-path &quot;$(MSBuildProjectDirectory)/obj/vera-tools&quot; -- finalize &quot;$(NetWasmOutputPath)&quot; &quot;$(NetWasmInteropManifestPath)&quot; &quot;$(VeraRuntimeLayoutPath)&quot; &quot;$(VeraConfig)&quot; &quot;$(VeraWorld)&quot; &quot;$(VeraOutputDirectory)/$(VeraWorld).wasm&quot; &quot;$(VeraWasmOpt)&quot;" />
+  </Target>
+  <Target Name="VeraCleanModule" AfterTargets="Clean">
+    <Delete Files="$(VeraOutputDirectory)/$(VeraWorld).wasm;$(NetWasmRuntimeLayoutPath).vera.json" />
+  </Target>
+</Project>

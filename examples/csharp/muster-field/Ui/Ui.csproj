@@ -1,0 +1,11 @@
+<Project Sdk="NetWasm.Sdk/0.16.1">
+  <Import Project="$(VeraSdkPath)/build/Vera20k.Mod.props" />
+  <PropertyGroup>
+    <VeraModuleType>Examples.MusterField.Interface.Mod</VeraModuleType>
+    <VeraWorld>ui</VeraWorld>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Import Project="$(VeraSdkPath)/build/Vera20k.Mod.targets" />
+</Project>

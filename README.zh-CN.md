@@ -19,39 +19,41 @@ Mod 或地图可以带两种 WebAssembly 模块：
 | --- | --- |
 | [`rust/vera20k-sdk/`](rust/vera20k-sdk) | Rust SDK（`no_std` crate） |
 | [`typescript/`](typescript) | TypeScript（AssemblyScript）SDK `@vera20k/sdk`，带 `vera20k` 构建命令和项目模板（[README](typescript/README.md)） |
+| [`csharp/`](csharp) | C# SDK、NetWasm 构建集成和 `dotnet new` Mod 模板（[README](csharp/README.md)） |
 | [`examples/rust/`](examples/rust) | Rust 示例模块 |
 | [`examples/typescript/`](examples/typescript) | 这些示例的 TypeScript 版本 |
+| [`examples/csharp/`](examples/csharp) | C# 示例，每个示例同时构建 `rules.wasm` 和 `ui.wasm` |
 
 ## 示例
 
-大多数示例 Rust 和 TypeScript 两版都有，行为相同。除非注明，每个示例都是一个 `rules.wasm`。
+大多数示例 Rust 和 TypeScript 两版都有，行为相同。除非注明，每个示例都是一个 `rules.wasm`。 C# 示例均包含两种模块的项目。
 
 | 中文名 | 简介 | 源码目录 |
 | --- | --- | --- |
-| 最小模块 | 每 15 帧给所属方 0 加 100 块钱并记一行日志，第 30 帧设置红警 2 局部变量 5；引擎测试会运行它 | [Rust](examples/rust/minimal-rules) · [TypeScript](examples/typescript/minimal-rules) |
-| 击杀赏金（教程） | 模组教程里写的模块：谁击杀美国大兵或动员兵，谁得 200 块钱 | [Rust](examples/rust/tutorial-bounty) · [TypeScript](examples/typescript/tutorial-bounty) |
-| 动作演示 | 开局击杀地图上第一个步兵，用 `Super` 弹头打伤第一辆载具再修好、命令它警戒，并用原版动作 `SetGlobal` 设置全局变量 3 | [Rust](examples/rust/actions-demo) · [TypeScript](examples/typescript/actions-demo) |
-| 修正值与变量 | 让第一个物体火力翻倍 30 帧，用物体变量标记它，把声明的全局变量 `Wave` 从 7 改成 8，修正值到期时记日志 | [Rust](examples/rust/modifier-vars) · [TypeScript](examples/typescript/modifier-vars) |
-| 规则与命令 | 在 `on_rules` 里把美国大兵（`E1`）的 `Strength` 翻倍，并给电脑所属方的一辆载具下命令 | [Rust](examples/rust/orders-rules) · [TypeScript](examples/typescript/orders-rules) |
-| 受击触发器 | 运行时建一个重复的 `TakeDamage` 触发器，绑定地图上所有物体；每次受击在模块阶段运行 `OnHit`，设置局部变量 7 并记下伤害 | [Rust](examples/rust/panic-triggers) · [TypeScript](examples/typescript/panic-triggers) |
-| 伤害减半 | 用 `TakeDamage` 决策触发器绑定所有物体，每次受击在伤害写入前同步询问模块，物体只受一半伤害 | [Rust](examples/rust/decide-damage) · [TypeScript](examples/typescript/decide-damage) |
-| 开火决策 | 通过决策的结果区作答：美国大兵每次开火射出两发子弹；美国大兵阵亡时不播单位损失语音，并总是抛出碎片 | [TypeScript](examples/typescript/decide-fire) |
-| 试玩模块 | 开局在消息栏说明自己做什么；每 30 秒给每个人类玩家 1000 块钱；人类玩家的美国大兵、动员兵、灰熊和犀牛只受一半伤害 | [Rust](examples/rust/playtest) · [TypeScript](examples/typescript/playtest) |
-| 老兵之怒 | 一局遭遇战里组合多种功能：击杀赏金、第三次击杀晋升老兵、残血坦克短暂强化、电脑对手每分钟在基地旁得到几辆坦克 | [Rust](examples/rust/veteran-fury) · [TypeScript](examples/typescript/veteran-fury) |
-| 攻城学说 | 围绕规则和决策：加载时基地防御血量翻倍，5 分钟前不能造重型坦克，10 分钟前不能排超级武器，前 3 分钟工程师不接受针对物体的命令，等等 | [Rust](examples/rust/siege-doctrine) · [TypeScript](examples/typescript/siege-doctrine) |
-| 流星风暴 | 围绕地图本身：格子、计时器、随机数和原版触发动作，计时器触发器每 45 秒来一次 | [Rust](examples/rust/meteor-storm) · [TypeScript](examples/typescript/meteor-storm) |
-| 触发器实验室 | 给人类玩家逐个展示触发器系统，每个触发器在消息栏里报到 | [Rust](examples/rust/trigger-lab) · [TypeScript](examples/typescript/trigger-lab) |
-| 控制点基准 | 测试基准而不是玩法：尽量覆盖第一阶段的全部控制点，每个控制点第一次生效时记一行 `DEMO-OK`，引擎测试会运行它 | [Rust](examples/rust/control-bench) · [TypeScript](examples/typescript/control-bench) |
-| 军校 | 模块注册 INI 名字：modder 在 INI 里把可进驻建筑设成军校，步兵进驻后获得军衔，机制由模块实现 | [Rust](examples/rust/ini-academy) · [TypeScript](examples/typescript/ini-academy) |
-| INI 光环 | 模块只提供积木，每个光环都由 modder 在 INI 里写，代码里没有写死的光环 | [Rust](examples/rust/ini-aura) · [TypeScript](examples/typescript/ini-aura) |
-| INI 计数器 | 通用计数器，例如"拥有雷达时，每训练 10 个动员兵就送一辆犀牛坦克"，全部在 `rulesmd.ini` 里配置 | [Rust](examples/rust/ini-counter) · [TypeScript](examples/typescript/ini-counter) |
-| 护盾 | modder 在 INI 里配置护盾，护盾机制由模块实现 | [Rust](examples/rust/ini-shield) · [TypeScript](examples/typescript/ini-shield) |
-| 接管电脑玩家 | 接管所有电脑所属方，用一个很小的脚本 AI 来玩，全部通过命令，不凭空造单位 | [Rust](examples/rust/ai-takeover) · [TypeScript](examples/typescript/ai-takeover) |
-| 所属方生产控制 | `rules.wasm` + `ui.wasm`：客户端模块做的小侧边栏，开关所属方的生产控制（RFC 0001 0.3.0） | [Rust](examples/rust/house-control) |
-| 购买援军 | `rules.wasm` + `ui.wasm`：客户端按钮发消息，模拟模块校验后在路径点 3 给发送者造一辆犀牛坦克并扣 2000 块钱 | [Rust](examples/rust/ui-reinforcements) · [TypeScript](examples/typescript/ui-reinforcements) |
-| 联机测试（Ping） | `rules.wasm` + `ui.wasm`：客户端模块开局后发一个 `Ping`，模拟模块给发送者 1 块钱并回 `Pong`；各机器对消息理解不一致就会不同步 | [Rust](examples/rust/ui-ping) · [TypeScript](examples/typescript/ui-ping) |
-| 击杀星级 | `rules.wasm` + `ui.wasm`：每次击杀累加击杀数，每两次击杀升一级（最高 10 级）；客户端模块用状态模板在单位上画出等级和击杀数 | [TypeScript](examples/typescript/kill-stars) |
-| 佣兵点兵场 | `rules.wasm` + `ui.wasm`：对一个电脑所属方的小型自走棋战役，用普通命令或客户端面板来玩 | [Rust](examples/rust/muster-field) · [TypeScript](examples/typescript/muster-field) |
+| 最小模块 | 每 15 帧给所属方 0 加 100 块钱并记一行日志，第 30 帧设置红警 2 局部变量 5；引擎测试会运行它 | [Rust](examples/rust/minimal-rules) · [TypeScript](examples/typescript/minimal-rules) · [C#](examples/csharp/minimal-rules) |
+| 击杀赏金（教程） | 模组教程里写的模块：谁击杀美国大兵或动员兵，谁得 200 块钱 | [Rust](examples/rust/tutorial-bounty) · [TypeScript](examples/typescript/tutorial-bounty) · [C#](examples/csharp/tutorial-bounty) |
+| 动作演示 | 开局击杀地图上第一个步兵，用 `Super` 弹头打伤第一辆载具再修好、命令它警戒，并用原版动作 `SetGlobal` 设置全局变量 3 | [Rust](examples/rust/actions-demo) · [TypeScript](examples/typescript/actions-demo) · [C#](examples/csharp/actions-demo) |
+| 修正值与变量 | 让第一个物体火力翻倍 30 帧，用物体变量标记它，把声明的全局变量 `Wave` 从 7 改成 8，修正值到期时记日志 | [Rust](examples/rust/modifier-vars) · [TypeScript](examples/typescript/modifier-vars) · [C#](examples/csharp/modifier-vars) |
+| 规则与命令 | 在 `on_rules` 里把美国大兵（`E1`）的 `Strength` 翻倍，并给电脑所属方的一辆载具下命令 | [Rust](examples/rust/orders-rules) · [TypeScript](examples/typescript/orders-rules) · [C#](examples/csharp/orders-rules) |
+| 受击触发器 | 运行时建一个重复的 `TakeDamage` 触发器，绑定地图上所有物体；每次受击在模块阶段运行 `OnHit`，设置局部变量 7 并记下伤害 | [Rust](examples/rust/panic-triggers) · [TypeScript](examples/typescript/panic-triggers) · [C#](examples/csharp/panic-triggers) |
+| 伤害减半 | 用 `TakeDamage` 决策触发器绑定所有物体，每次受击在伤害写入前同步询问模块，物体只受一半伤害 | [Rust](examples/rust/decide-damage) · [TypeScript](examples/typescript/decide-damage) · [C#](examples/csharp/decide-damage) |
+| 开火决策 | 通过决策的结果区作答：美国大兵每次开火射出两发子弹；美国大兵阵亡时不播单位损失语音，并总是抛出碎片 | [TypeScript](examples/typescript/decide-fire) · [C#](examples/csharp/decide-fire) |
+| 试玩模块 | 开局在消息栏说明自己做什么；每 30 秒给每个人类玩家 1000 块钱；人类玩家的美国大兵、动员兵、灰熊和犀牛只受一半伤害 | [Rust](examples/rust/playtest) · [TypeScript](examples/typescript/playtest) · [C#](examples/csharp/playtest) |
+| 老兵之怒 | 一局遭遇战里组合多种功能：击杀赏金、第三次击杀晋升老兵、残血坦克短暂强化、电脑对手每分钟在基地旁得到几辆坦克 | [Rust](examples/rust/veteran-fury) · [TypeScript](examples/typescript/veteran-fury) · [C#](examples/csharp/veteran-fury) |
+| 攻城学说 | 围绕规则和决策：加载时基地防御血量翻倍，5 分钟前不能造重型坦克，10 分钟前不能排超级武器，前 3 分钟工程师不接受针对物体的命令，等等 | [Rust](examples/rust/siege-doctrine) · [TypeScript](examples/typescript/siege-doctrine) · [C#](examples/csharp/siege-doctrine) |
+| 流星风暴 | 围绕地图本身：格子、计时器、随机数和原版触发动作，计时器触发器每 45 秒来一次 | [Rust](examples/rust/meteor-storm) · [TypeScript](examples/typescript/meteor-storm) · [C#](examples/csharp/meteor-storm) |
+| 触发器实验室 | 给人类玩家逐个展示触发器系统，每个触发器在消息栏里报到 | [Rust](examples/rust/trigger-lab) · [TypeScript](examples/typescript/trigger-lab) · [C#](examples/csharp/trigger-lab) |
+| 控制点基准 | 测试基准而不是玩法：尽量覆盖第一阶段的全部控制点，每个控制点第一次生效时记一行 `DEMO-OK`，引擎测试会运行它 | [Rust](examples/rust/control-bench) · [TypeScript](examples/typescript/control-bench) · [C#](examples/csharp/control-bench) |
+| 军校 | 模块注册 INI 名字：modder 在 INI 里把可进驻建筑设成军校，步兵进驻后获得军衔，机制由模块实现 | [Rust](examples/rust/ini-academy) · [TypeScript](examples/typescript/ini-academy) · [C#](examples/csharp/ini-academy) |
+| INI 光环 | 模块只提供积木，每个光环都由 modder 在 INI 里写，代码里没有写死的光环 | [Rust](examples/rust/ini-aura) · [TypeScript](examples/typescript/ini-aura) · [C#](examples/csharp/ini-aura) |
+| INI 计数器 | 通用计数器，例如"拥有雷达时，每训练 10 个动员兵就送一辆犀牛坦克"，全部在 `rulesmd.ini` 里配置 | [Rust](examples/rust/ini-counter) · [TypeScript](examples/typescript/ini-counter) · [C#](examples/csharp/ini-counter) |
+| 护盾 | modder 在 INI 里配置护盾，护盾机制由模块实现 | [Rust](examples/rust/ini-shield) · [TypeScript](examples/typescript/ini-shield) · [C#](examples/csharp/ini-shield) |
+| 接管电脑玩家 | 接管所有电脑所属方，用一个很小的脚本 AI 来玩，全部通过命令，不凭空造单位 | [Rust](examples/rust/ai-takeover) · [TypeScript](examples/typescript/ai-takeover) · [C#](examples/csharp/ai-takeover) |
+| 所属方生产控制 | `rules.wasm` + `ui.wasm`：客户端模块做的小侧边栏，开关所属方的生产控制（RFC 0001 0.3.0） | [Rust](examples/rust/house-control) · [C#](examples/csharp/house-control) |
+| 购买援军 | `rules.wasm` + `ui.wasm`：客户端按钮发消息，模拟模块校验后在路径点 3 给发送者造一辆犀牛坦克并扣 2000 块钱 | [Rust](examples/rust/ui-reinforcements) · [TypeScript](examples/typescript/ui-reinforcements) · [C#](examples/csharp/ui-reinforcements) |
+| 联机测试（Ping） | `rules.wasm` + `ui.wasm`：客户端模块开局后发一个 `Ping`，模拟模块给发送者 1 块钱并回 `Pong`；各机器对消息理解不一致就会不同步 | [Rust](examples/rust/ui-ping) · [TypeScript](examples/typescript/ui-ping) · [C#](examples/csharp/ui-ping) |
+| 击杀星级 | `rules.wasm` + `ui.wasm`：每次击杀累加击杀数，每两次击杀升一级（最高 10 级）；客户端模块用状态模板在单位上画出等级和击杀数 | [TypeScript](examples/typescript/kill-stars) · [C#](examples/csharp/kill-stars) |
+| 佣兵点兵场 | `rules.wasm` + `ui.wasm`：对一个电脑所属方的小型自走棋战役，用普通命令或客户端面板来玩 | [Rust](examples/rust/muster-field) · [TypeScript](examples/typescript/muster-field) · [C#](examples/csharp/muster-field) |
 
 ## Rust
 
@@ -83,6 +85,17 @@ npm run build                                   # 生成 build/rules.wasm
 ```
 
 项目里的 `vera.json` 写明模块的种类、入口、变量、通知和运行时，见 [typescript/README.md](typescript/README.md)。
+
+## C#
+
+安装 .NET SDK 10 或更新版本及 .NET 10 运行时，然后构建示例。
+
+```sh
+dotnet build examples/csharp/minimal-rules/Mod.slnx -c Release
+dotnet build examples/csharp/ui-ping/Mod.slnx -c Release
+```
+
+每个解决方案都在示例目录下生成 `build/rules.wasm` 和 `build/ui.wasm`。NetWasm.Sdk 固定为 0.16.1。新 Mod 可使用 `Vera20k.Templates` NuGet 包提供的 `vera-mod` .NET 模板，通过继承 `RulesModule` / `ClientModule` 实现生命周期。环境和模板命令见 [C# SDK README](csharp/README.md)。
 
 ## 使用模块
 

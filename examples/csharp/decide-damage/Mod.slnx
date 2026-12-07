@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Rules/Rules.csproj" />
+  <Project Path="Ui/Ui.csproj" />
+</Solution>

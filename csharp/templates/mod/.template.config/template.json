@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Vera20k",
+  "classifications": [
+    "Vera20k",
+    "WebAssembly"
+  ],
+  "identity": "Vera20k.CSharp.Mod",
+  "name": "Vera20k C# Mod",
+  "shortName": "vera-mod",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "sources": [
+    {
+      "modifiers": [
+        {
+          "exclude": [
+            "**/bin/**",
+            "**/obj/**",
+            "**/build/**"
+          ]
+        }
+      ]
+    }
+  ]
+}
