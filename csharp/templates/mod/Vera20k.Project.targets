@@ -1,0 +1,4 @@
+<Project>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" Condition="'$(VeraDesktopMSBuild)' == 'true'" />
+  <Import Project="Sdk.targets" Sdk="NetWasm.Sdk" Version="$(VeraNetWasmVersion)" Condition="'$(VeraDesktopMSBuild)' != 'true'" />
+</Project>

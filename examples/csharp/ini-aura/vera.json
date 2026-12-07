@@ -1,0 +1,13 @@
+{
+  "vars": [
+    {
+      "name": "AuraSeen",
+      "scope": "object",
+      "visibility": "private",
+      "initial": 0
+    }
+  ],
+  "actions": [
+    "auraHello"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "actions": [
+    "Hello"
+  ],
+  "vars": [
+    {
+      "name": "FrameCount",
+      "scope": "global",
+      "visibility": "public",
+      "initial": 0
+    }
+  ],
+  "notify": []
+}
