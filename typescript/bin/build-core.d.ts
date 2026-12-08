@@ -22,8 +22,11 @@ export interface VeraConfig {
   runtime: "incremental" | "minimal" | "stub";
 }
 
-/** A place in a file: line and column from 1, both 0 when the message names no place. */
-export interface BuildMessage { file: string; line: number; column: number; message: string }
+/**
+ * A compiler message and its place in a file: line and column from 1 where it starts, endLine and
+ * endColumn where it ends (exclusive); all 0 when the message names no place.
+ */
+export interface BuildMessage { file: string; line: number; column: number; endLine: number; endColumn: number; message: string }
 
 /** The SDK's own files by path inside the package ("index.ts", "assembly/core.ts"), or a reader of them. */
 export type SdkFiles = Record<string, string> | ((path: string) => string | null | undefined | Promise<string | null | undefined>);

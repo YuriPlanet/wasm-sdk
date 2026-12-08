@@ -340,6 +340,9 @@ function normalize(path) {
 
 const joined = (dir, path) => normalize(dir && dir !== "." ? `${dir}/${path}` : path);
 
+/** A message's place when it names none. */
+const NOWHERE = { line: 0, column: 0, endLine: 0, endColumn: 0 };
+
 /** 1-based line and column of offset `at` in `text`. */
 function lineColumn(text, at) {
   let line = 1;
@@ -378,10 +381,11 @@ function jsonErrorAt(text, message) {
  *
  * Resolves to `{ ok: true, wasm, config, actions, generated, warnings }`, the
  * module as `vera20k build` writes it, or `{ ok: false, errors, generated,
- * warnings }`. Errors and warnings are `{ file, line, column, message }`:
- * paths as in `files` (an SDK or standard library file by its `~lib/` path),
- * line and column from 1, both 0 when the message names no place. Warnings are
- * the compiler's about the module's own files.
+ * warnings }`. Errors and warnings are `{ file, line, column, endLine,
+ * endColumn, message }`: paths as in `files` (an SDK or standard library file
+ * by its `~lib/` path), line and column from 1 where the place starts and
+ * where it ends (exclusive), all 0 when the message names no place. Warnings
+ * are the compiler's about the module's own files.
  */
 export async function compile(asc, { files, dir = ".", sdk, debug = false }) {
   const own = new Map(Object.entries(files).map(([path, text]) => [normalize(path), text]));
@@ -400,7 +404,8 @@ export async function compile(asc, { files, dir = ".", sdk, debug = false }) {
       try {
         raw = JSON.parse(text);
       } catch (e) {
-        errors.push({ file: configPath, ...jsonErrorAt(text, String(e.message)), message: `vera.json: ${e.message}` });
+        const at = jsonErrorAt(text, String(e.message));
+        errors.push({ file: configPath, ...at, endLine: at.line, endColumn: at.column, message: `vera.json: ${e.message}` });
         return failed();
       }
     }
@@ -420,13 +425,13 @@ export async function compile(asc, { files, dir = ".", sdk, debug = false }) {
     }
   } catch (e) {
     if (!e.vera) throw e;
-    errors.push({ file: configPath, line: 0, column: 0, message: e.message });
+    errors.push({ file: configPath, ...NOWHERE, message: e.message });
     return failed();
   }
 
   const entry = joined(dir, config.entry);
   if (entry === null) {
-    errors.push({ file: configPath, line: 0, column: 0, message: `vera.json: entry ${JSON.stringify(config.entry)} is outside the sources` });
+    errors.push({ file: configPath, ...NOWHERE, message: `vera.json: entry ${JSON.stringify(config.entry)} is outside the sources` });
     return failed();
   }
 
@@ -467,10 +472,13 @@ export async function compile(asc, { files, dir = ".", sdk, debug = false }) {
     // DiagnosticCategory: 2 warning, 3 error; the rest is the compiler talking to itself.
     if (d.category !== 3 && d.category !== 2) continue;
     const path = d.range?.source?.normalizedPath ?? "";
-    let at = { line: 0, column: 0 };
+    let at = NOWHERE;
     if (path && d.range) {
       const text = await sourceOf(path);
-      if (typeof text === "string") at = lineColumn(text, d.range.start);
+      if (typeof text === "string") {
+        const end = lineColumn(text, d.range.end);
+        at = { ...lineColumn(text, d.range.start), endLine: end.line, endColumn: end.column };
+      }
     }
     const message = { file: path, ...at, message: d.message };
     if (d.category === 3) errors.push(message);
@@ -479,8 +487,8 @@ export async function compile(asc, { files, dir = ".", sdk, debug = false }) {
   if (thrown) {
     // A named action whose name is no string literal: "<file>:<line>: …" from the transform.
     const named = /^(.+?):(\d+): (.*)$/s.exec(thrown.message);
-    if (named && own.has(named[1])) errors.push({ file: named[1], line: Number(named[2]), column: 0, message: named[3] });
-    else if (!errors.length) errors.push({ file: "", line: 0, column: 0, message: thrown.message });
+    if (named && own.has(named[1])) errors.push({ file: named[1], line: Number(named[2]), column: 0, endLine: Number(named[2]), endColumn: 0, message: named[3] });
+    else if (!errors.length) errors.push({ file: "", ...NOWHERE, message: thrown.message });
   }
   if (!built || errors.length) return failed();
   return { ok: true, wasm: built.wasm, config, actions: built.actions, generated, warnings };

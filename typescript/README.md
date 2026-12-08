@@ -64,7 +64,7 @@ onScenarioStart((): void => {
 
 ## Building without Node
 
-`bin/build-core.js` holds everything of `vera20k build` that needs no disk or Node (it imports no `node:*` module), so a browser or a web worker can build a module too. Its `compile(asc, { files, dir, sdk, debug })` takes the compiler (`assemblyscript/asc` 0.28.20), the module's files as text by path (`dir` is the module's folder among them, holding its `vera.json`) and the SDK's own files (`index.ts`, `client.ts`, `assembly/…`, as an object or a function). It resolves to the same module `vera20k build` writes, with its named actions and the `src/generated/` files to keep, or to the errors, each with its file, line and column:
+`bin/build-core.js` holds everything of `vera20k build` that needs no disk or Node (it imports no `node:*` module), so a browser or a web worker can build a module too. Its `compile(asc, { files, dir, sdk, debug })` takes the compiler (`assemblyscript/asc` 0.28.20), the module's files as text by path (`dir` is the module's folder among them, holding its `vera.json`) and the SDK's own files (`index.ts`, `client.ts`, `assembly/…`, as an object or a function). It resolves to the same module `vera20k build` writes, with its named actions and the `src/generated/` files to keep, or to the errors, each with its file and the line and column where it starts and ends:
 
 ```js
 import asc from "assemblyscript/asc";

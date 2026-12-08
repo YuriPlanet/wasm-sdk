@@ -110,7 +110,7 @@ for (const dir of projects(examples)) {
     dir: "m", sdk: sdkFile,
   });
   assert.equal(bad.ok, false);
-  assert.deepEqual(bad.errors.map(({ file, line, column }) => ({ file, line, column })), [{ file: "m/src/index.ts", line: 4, column: 7 }]);
+  assert.deepEqual(bad.errors.map(({ file, line, column, endLine, endColumn }) => ({ file, line, column, endLine, endColumn })), [{ file: "m/src/index.ts", line: 4, column: 7, endLine: 4, endColumn: 9 }]);
 
   const named = await compile(asc, { files: { "src/index.ts": 'import { namedAction } from "@vera20k/sdk";\nconst n = "x";\nnamedAction(n, (): void => {});\n' }, sdk: sdkFile });
   assert.ok(named.errors.some((e) => e.file === "src/index.ts" && e.line === 3 && /string literal/.test(e.message)));
