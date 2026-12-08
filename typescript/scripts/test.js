@@ -2,15 +2,18 @@
 // `npm test`: builds every example, type-checks them with tsc, and checks
 // each module against the engine's load rules that need no engine: one
 // world's imports, no `start` section, the lifecycle exports, and a
-// well-formed `vera.delivery`. The engine tests run the built modules
-// (README "Tests").
+// well-formed `vera.delivery`. Each example also builds from memory
+// (build-core.js `compile`, as a browser builds) into the same module. The
+// engine tests run the built modules (README "Tests").
 import { readdirSync, existsSync, readFileSync, statSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { join, dirname, resolve } from "node:path";
+import { join, dirname, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import asc from "assemblyscript/asc";
 import { build, generate } from "../bin/vera20k.js";
+import { compile } from "../bin/build-core.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // The examples sit outside the package, under the repository's `examples/`,
@@ -59,6 +62,76 @@ for (const dir of projects(examples)) {
   check(exports.includes("memory"), `${name}: no memory export`);
   const delivery = WebAssembly.Module.customSections(module, "vera.delivery");
   check(delivery.length === 1 && delivery[0].byteLength === 9, `${name}: vera.delivery`);
+}
+
+// ------------------------------------------------- Builds from memory
+
+/** The text files below `dir`, by path from `root`, as an editor holds them (no build output, no generated files). */
+function sources(dir, root = dir, out = {}) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (name === "build" || name === "node_modules" || name === "generated") continue;
+    if (statSync(path).isDirectory()) sources(path, root, out);
+    else if (/\.(ts|json)$/.test(name)) out[relative(root, path).split("\\").join("/")] = readFileSync(path, "utf8");
+  }
+  return out;
+}
+const sdkFile = (path) => {
+  const file = join(root, path);
+  return existsSync(file) && statSync(file).isFile() ? readFileSync(file, "utf8") : null;
+};
+const sectionsOf = (module) => ["vera.delivery", "vera.actions", "vera.vars", "vera.notify"]
+  .map((name) => WebAssembly.Module.customSections(module, name).map((s) => Buffer.from(s).toString("hex")));
+
+// Each example from memory: the module `vera20k build` wrote (file names the
+// compiler keeps for runtime errors may differ, so not byte for byte).
+for (const dir of projects(examples)) {
+  // A module beside others (`muster-field/rules`) may import from their folder (`../../data`).
+  const parent = dirname(dir) === examples ? dir : dirname(dir);
+  const name = dir.slice(examples.length + 1);
+  const result = await compile(asc, { files: sources(parent), dir: relative(parent, dir) || ".", sdk: sdkFile });
+  if (!result.ok) {
+    check(false, `${name}: from memory: ${JSON.stringify(result.errors)}`);
+    continue;
+  }
+  const disk = readFileSync(join(dir, result.config.out));
+  const [a, b] = [new WebAssembly.Module(result.wasm), new WebAssembly.Module(disk)];
+  check(result.wasm.length === disk.length, `${name}: from memory ${result.wasm.length} bytes, on disk ${disk.length}`);
+  check(JSON.stringify(WebAssembly.Module.exports(a)) === JSON.stringify(WebAssembly.Module.exports(b)), `${name}: from memory: other exports`);
+  check(JSON.stringify(WebAssembly.Module.imports(a)) === JSON.stringify(WebAssembly.Module.imports(b)), `${name}: from memory: other imports`);
+  check(JSON.stringify(sectionsOf(a)) === JSON.stringify(sectionsOf(b)), `${name}: from memory: other vera.* sections`);
+}
+
+{
+  // What a build from memory reports: the file, line and column of each
+  // compiler error, vera.json's own errors, and the generated files.
+  const bad = await compile(asc, {
+    files: { "m/src/index.ts": 'import { log, onScenarioStart } from "@vera20k/sdk";\n\nonScenarioStart((): void => {\n  log(42);\n});\n' },
+    dir: "m", sdk: sdkFile,
+  });
+  assert.equal(bad.ok, false);
+  assert.deepEqual(bad.errors.map(({ file, line, column, endLine, endColumn }) => ({ file, line, column, endLine, endColumn })), [{ file: "m/src/index.ts", line: 4, column: 7, endLine: 4, endColumn: 9 }]);
+
+  const named = await compile(asc, { files: { "src/index.ts": 'import { namedAction } from "@vera20k/sdk";\nconst n = "x";\nnamedAction(n, (): void => {});\n' }, sdk: sdkFile });
+  assert.ok(named.errors.some((e) => e.file === "src/index.ts" && e.line === 3 && /string literal/.test(e.message)));
+
+  const config = await compile(asc, { files: { "vera.json": JSON.stringify({ runtime: "full" }), "src/index.ts": "" }, sdk: sdkFile });
+  assert.deepEqual(config.errors.map((e) => [e.file, /runtime must be one of/.test(e.message)]), [["vera.json", true]]);
+
+  const vars = { name: "Gold", scope: "house" };
+  const made = await compile(asc, {
+    files: {
+      "vera.json": JSON.stringify({ vars: [vars] }),
+      "src/index.ts": 'import { Gold } from "./generated/vars"; import { onScenarioStart } from "@vera20k/sdk"; onScenarioStart((): void => { Gold.get(0); });',
+      "src/generated/notify.ts": "// Generated by `vera20k build` from vera.json; do not edit.\n",
+    },
+    sdk: sdkFile,
+  });
+  assert.equal(made.ok, true, JSON.stringify(made.errors));
+  assert.match(made.generated["src/generated/vars.ts"], /new HouseVar\("Gold"\)/);
+  assert.equal(made.generated["src/generated/notify.ts"], null);
+  const handWritten = await compile(asc, { files: { "vera.json": JSON.stringify({ vars: [vars] }), "src/index.ts": "", "src/generated/vars.ts": "export const gold = 1;\n" }, sdk: sdkFile });
+  assert.match(handWritten.errors[0].message, /hand-written source/);
 }
 
 // A compiler run can succeed before the SDK rejects its metadata. A game or
