@@ -62,6 +62,21 @@ onScenarioStart((): void => {
 - `"minimal"` has no shadow stack. The SDK collects at the end of a frame export (`on_frame`, `client_on_render`) every 150 frames, when no reference is on the stack; a decision or an event batch never collects. Code runs far cheaper.
 - `"stub"` never collects: memory taken is never given back. It suits a module that allocates only as it starts and keeps its state in fixed arrays, allocating nothing per frame; `memoryBytes()` tells how much memory the module holds.
 
+## Building without Node
+
+`bin/build-core.js` holds everything of `vera20k build` that needs no disk or Node (it imports no `node:*` module), so a browser or a web worker can build a module too. Its `compile(asc, { files, dir, sdk, debug })` takes the compiler (`assemblyscript/asc` 0.28.20), the module's files as text by path (`dir` is the module's folder among them, holding its `vera.json`) and the SDK's own files (`index.ts`, `client.ts`, `assembly/…`, as an object or a function). It resolves to the same module `vera20k build` writes, with its named actions and the `src/generated/` files to keep, or to the errors, each with its file, line and column:
+
+```js
+import asc from "assemblyscript/asc";
+import { compile } from "@vera20k/sdk/bin/build-core.js";
+
+const result = await compile(asc, { files: { "vera.json": "{}", "src/index.ts": source }, sdk });
+if (result.ok) save(result.wasm);
+else for (const e of result.errors) show(`${e.file}:${e.line}:${e.column} ${e.message}`);
+```
+
+`bin/build-core.d.ts` gives its types. The VERA20K launcher's Mod workshop builds a project's modules this way.
+
 ## TypeScript rules
 
 The code is AssemblyScript-compatible TypeScript. Both `tsc` and the compiler accept the same source.
@@ -79,6 +94,7 @@ The code is AssemblyScript-compatible TypeScript. Both `tsc` and the compiler ac
 | `assembly/` | The SDK: `core.ts` (calls, references, actions, search, orders), `triggers.ts`, `records.ts`, `vars.ts`, `exports.ts`, `client/` |
 | `assembly/generated/` | Tables and views generated from the Rust SDK |
 | `bin/vera20k.js` | `init`, `build`, `watch` |
+| `bin/build-core.js` | What `build` does without Node: `vera.json`, the generated files, the compiler run and checks, the custom sections; `compile` builds from memory |
 | `bin/transform.js` | The compiler transform: named actions and the exports to keep |
 | `../examples/typescript/` | Ports of the Rust examples (`../examples/rust/`); `npx tsc -p ../examples/typescript` checks them all |
 | `template/` | The project `vera20k init` copies |
