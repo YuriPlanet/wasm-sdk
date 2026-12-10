@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <VeraSdkPath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</VeraSdkPath>
+  </PropertyGroup>
+</Project>

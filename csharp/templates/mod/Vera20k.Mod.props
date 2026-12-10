@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Pin the compatible SDK independently of the template's package version. -->
-    <PackageReference Include="Vera20k.Sdk" Version="[0.1.0-preview.1]">
+    <PackageReference Include="Vera20k.Sdk" Version="[0.1.0-preview.2]">
       <ExcludeAssets Condition="'$(VeraDesktopMSBuild)' == 'true'">all</ExcludeAssets>
       <GeneratePathProperty Condition="'$(VeraDesktopMSBuild)' == 'true'">true</GeneratePathProperty>
     </PackageReference>

@@ -1,12 +1,11 @@
 using System;
 namespace Vera20k;
 
-/// <summary>Simulation lifecycle. Override the hooks the module uses.</summary>
-public abstract class RulesModule
+/// <summary>Shared simulation lifecycle for rules and independent bot modules.</summary>
+public abstract class SimulationModule
 {
     public virtual void OnInit() { }
     public virtual void OnScenarioStart() { }
-    public virtual void OnRules() { }
     public virtual void OnFrame() { }
 
     /// <summary>Records are valid for the duration of this callback.</summary>
@@ -28,6 +27,15 @@ public abstract class RulesModule
     public virtual unsafe void OnMessage(long from, int pointer, int length)
         => OnMessage(from, new ReadOnlySpan<byte>((void*)pointer, length));
 }
+
+/// <summary>Simulation module for a mod or map, including the rules-editing phase.</summary>
+public abstract class RulesModule : SimulationModule
+{
+    public virtual void OnRules() { }
+}
+
+/// <summary>Independent computer-seat module. The build omits on_rules and forbids variable declarations.</summary>
+public abstract class BotModule : SimulationModule { }
 
 /// <summary>Player-local lifecycle. Override the hooks the module uses.</summary>
 public abstract class ClientModule

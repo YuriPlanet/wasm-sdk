@@ -7,15 +7,15 @@ public static class Ini
 {
     public static Status Key(string name, IniSection section, Action<EventRecord> handler)
     {
-        Sim.IniRegister(0, (int)section, name, Dispatch.OnEvent(handler));
+        Sim.IniRegister((int)IniKind.Key, (int)section, name, Dispatch.OnEvent(handler));
         return Sim.LastStatus;
     }
     public static Status Registry(string name, Action<EventRecord> handler)
     {
-        Sim.IniRegister(1, 0, name, Dispatch.OnEvent(handler));
+        Sim.IniRegister((int)IniKind.Registry, 0, name, Dispatch.OnEvent(handler));
         return Sim.LastStatus;
     }
-    public static int Event(string name, EventScope scope) => Sim.IniRegister(2, (int)scope, name, -1);
+    public static int Event(string name, EventScope scope) => Sim.IniRegister((int)IniKind.Event, (int)scope, name, -1);
     private static string Trim(string value) => value.Trim(' ', '\t', '\n', '\f', '\r');
     public static List<string> Split(string value)
     {

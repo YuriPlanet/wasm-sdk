@@ -28,6 +28,7 @@ public static unsafe partial class Sim
     }
 
     public static bool HasKind(int table, int id) => SimImports.HasKind(table, id) != 0;
+    public static bool HasKind(Table table, int id) => HasKind((int)table, id);
 
     public static int Lookup(NameKind kind, string name)
     {

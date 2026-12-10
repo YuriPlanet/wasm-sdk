@@ -4,6 +4,10 @@ namespace Vera20k;
 
 public static class Techno
 {
+    /// <summary>Alive and not in limbo. Death animations can still be on the map;
+    /// also check HealthPercent when looking for living combatants.</summary>
+    public static bool OnMap(long techno) => Sim.Get(techno, Prop.OnMap) != 0;
+
     public static long Health(long t)
     {
     return Sim.Get(t, Prop.Health);
@@ -129,6 +133,9 @@ public static class House
 
 public static class Globals
 {
+    /// <summary>The house assigned to this bot instance, or zero in a mod/map rules module.</summary>
+    public static long SeatHouse() => Sim.Get(Refs.Global, Prop.SeatHouse);
+
     public static long Frame()
     {
     return Sim.Get(Refs.Global, Prop.Frame);

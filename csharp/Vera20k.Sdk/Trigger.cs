@@ -19,7 +19,7 @@ public sealed class TriggerEvent
 
 public sealed unsafe partial class Trigger
 {
-    private TriggerHeader header = new() { Repeat = 2, Difficulty = 7, DecideKey = -1 };
+    private TriggerHeader header = new() { Repeat = (int)TagRepeat.Repeating, Difficulty = 7, DecideKey = -1 };
     private readonly List<TriggerEvent> events = new();
     private readonly List<(ActionDef Definition, string? Text)> actions = new();
     private readonly List<long> bindings = new();
@@ -28,6 +28,7 @@ public sealed unsafe partial class Trigger
     public Trigger And(TriggerEvent definition) { events.Add(definition); return this; }
     public Trigger Bind(long reference) { bindings.Add(reference); return this; }
     public Trigger ForHouse(long house) { header.House = house; return this; }
+    public Trigger Repeat(TagRepeat mode) => Repeat((int)mode);
     public Trigger Repeat(int mode) { header.Repeat = mode; return this; }
     public Trigger Flags(int flags) { header.Flags = flags; return this; }
     public Trigger Do(ActionKind kind, Target target, ActionParams parameters = default)

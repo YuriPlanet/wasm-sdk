@@ -1,6 +1,6 @@
 # C# 示例
 
-包含 Rust 与 TypeScript 示例的合集，共 24 个 Mod。每个示例的 `Mod.slnx` 都构建 `Rules` 和 `Ui` 项目；只有一侧有行为时，另一侧提供空模块。需要 .NET SDK 10 或更新版本以及 .NET 10 运行时。
+包含 24 个 Mod 示例和 1 个独立 Bot 示例。Mod 的 `Mod.slnx` 构建 `Rules` 和 `Ui` 项目；只有一侧有行为时，另一侧提供空模块。独立 Bot 只构建 `Bot` 项目，见下方 [独立 Bot 席位](#独立-bot-席位)。需要 .NET SDK 10 或更新版本以及 .NET 10 运行时。
 
 在仓库根目录运行，例如：
 
@@ -8,7 +8,7 @@
 dotnet build examples/csharp/control-bench/Mod.slnx -c Release
 ```
 
-产物位于示例的 `build/rules.wasm` 和 `build/ui.wasm`。将两者放入同一个 Mod 目录，与 `mod.ini` 同级；涉及规则覆盖或自定义地图的示例还需要对应的 INI 文件。
+Mod 产物位于示例的 `build/rules.wasm` 和 `build/ui.wasm`。将两者放入同一个 Mod 目录，与 `mod.ini` 同级；涉及规则覆盖或自定义地图的示例还需要对应的 INI 文件。
 
 | 示例 | 内容 |
 | --- | --- |
@@ -40,3 +40,17 @@ dotnet build examples/csharp/control-bench/Mod.slnx -c Release
 模块类继承 `RulesModule` 或 `ClientModule`，Wasm 入口由构建生成；示例不需要指针、`unsafe` 或手写导出。模板、构建要求及运行时限制见 [C# SDK 文档](../../csharp/README.md)。
 
 示例通过 `UnitNames`、`BuildingNames`、`WeaponNames` 等 SDK 常量引用原版规则名；示例自己定义的类型和配置键仍保留在示例中。
+
+## 独立 Bot 席位
+
+[seat-bot](seat-bot) 是一个独立 `BotModule` 示例，构建得到 `build/bot.wasm`，
+不生成规则/UI 双模块。它读取 `Globals.SeatHouse()`，支持苏军/盟军展开基地车、建设、采矿、生产和侦察进攻，
+演示 `OnMap` 筛选、敌我关系、席位视野、分页查询和异步命令失败处理。主逻辑包含中文注释。把产物放入引擎设置目录的 `Bots` 文件夹，
+即可在遭遇战中为电脑席位选择它。需要支持 RFC 0.5.0 的引擎。
+
+```powershell
+dotnet build examples/csharp/seat-bot/Mod.slnx -c Release
+```
+
+产物：`examples/csharp/seat-bot/build/bot.wasm`。运行条件和行为说明见
+[seat-bot 使用说明](seat-bot/README.md)。

@@ -3,8 +3,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>Vera20k.Templates</PackageId>
-    <Version>0.1.0-preview.4</Version>
-    <Description>Creates a VERA20K C# Mod that builds both rules.wasm and ui.wasm.</Description>
+    <Version>0.1.0-preview.6</Version>
+    <Description>Creates VERA20K C# Mods (rules.wasm and ui.wasm) and independent bots (bot.wasm).</Description>
     <PackageType>Template</PackageType>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <EnableDefaultItems>false</EnableDefaultItems>
@@ -14,7 +14,12 @@
   <ItemGroup>
     <None Include="mod/**/*" Exclude="mod/**/bin/**;mod/**/obj/**;mod/**/build/**"
           Pack="true" PackagePath="content/mod/%(RecursiveDir)%(Filename)%(Extension)" />
-    <None Include="../build/Vera20k.NetWasm.props" Pack="true" PackagePath="content/mod/Vera20k.NetWasm.props" />
+    <None Include="bot/**/*" Exclude="bot/**/bin/**;bot/**/obj/**;bot/**/build/**"
+          Pack="true" PackagePath="content/bot/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Both templates ship the same SDK pin and build configuration. -->
+    <None Update="mod/Vera20k.Mod.props;mod/Vera20k.Project.props;mod/Vera20k.Project.targets"
+          PackagePath="content/mod/;content/bot/" />
+    <None Include="../build/Vera20k.NetWasm.props" Pack="true" PackagePath="content/mod/;content/bot/" />
     <None Include="../README.NuGet.md" Pack="true" PackagePath="README.md" />
     <None Include="../../LICENSE" Pack="true" PackagePath="/" />
   </ItemGroup>

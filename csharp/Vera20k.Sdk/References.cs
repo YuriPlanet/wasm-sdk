@@ -1,7 +1,7 @@
 namespace Vera20k;
 
 public enum Status { Ok = 0, Gone = 1, NotFound = 2, Refused = 3, Unsupported = 4 }
-public enum FilterSubject { Subject = 0, Other = 1, House = 2 }
+public enum FilterSubject { Subject = 0, Other = 1, House = 2, Var = 3 }
 public enum Target { Subject = 0, Other = 1, TagHolder = 2, Projectile = 3, House = 4, Cell = 5 }
 
 public static class Refs

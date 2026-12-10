@@ -14,5 +14,7 @@ public sealed unsafe partial class Order
     public static Order PlaceReadyBuilding(long type, long cell) => new(Command.PlaceReadyBuilding, cell, type);
     public static Order Sell(long[] buildings) => new(Command.SellBuilding, 0, 0, buildings);
     public static Order LaunchSuperWeapon(long type, long cell) => new(Command.LaunchSuperWeapon, cell, type);
+    /// <summary>Release a ready product from the specified factory queue, not a Category.</summary>
+    public static Order TakeProduct(FactoryKind kind) => TakeProduct((long)kind);
     public static Order TakeProduct(long kind) => new(Command.TakeProduct, 0, kind);
 }

@@ -22,7 +22,7 @@ public sealed unsafe partial class Trigger
     public Trigger And(EventKind kind) => And(new TriggerEvent(kind));
     public Trigger Id(int id) { Latest.Definition.Id = id; return this; }
     public Trigger Value(long value) { Latest.Definition.Value = value; return this; }
-    public Trigger Once() => Repeat(0);
+    public Trigger Once() => Repeat(TagRepeat.OneTimeOr);
     public Trigger House(long house) => ForHouse(house);
     public Trigger Difficulty(int mask) { header.Difficulty = mask; return this; }
     public Trigger Disabled() { header.Flags |= 1; return this; }

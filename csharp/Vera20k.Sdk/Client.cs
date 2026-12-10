@@ -28,6 +28,7 @@ public static unsafe partial class Client
     }
 
     public static bool HasKind(int table, int id) => ClientImports.ClientHasKind(table, id) != 0;
+    public static bool HasKind(Table table, int id) => HasKind((int)table, id);
 
     public static int Lookup(NameKind kind, string name)
     {
@@ -59,6 +60,9 @@ public static unsafe partial class Client
         Check(ClientImports.ClientGet(reference, (int)property, (int)&value));
         return value;
     }
+
+    /// <summary>Reads whether an object is on the map, subject to the viewer's visibility.</summary>
+    public static bool OnMap(long reference) => Get(reference, Prop.OnMap) != 0;
 
     public static string GetText(long reference, Prop property)
     {
