@@ -44,6 +44,19 @@ public static class Node
     public static Status SetName(long node, string name) => Client.SetText(node, Prop.Name, name);
     public static Status SetLabel(long node, string label) => Client.SetText(node, Prop.Label, label);
     public static Status SetArt(long node, string art) => Client.SetText(node, Prop.Art, art);
+    /// <summary>The currently displayed picture frame (zero based).</summary>
+    public static int ArtFrame(long node) => (int)Client.Get(node, Prop.ArtFrame);
+    /// <summary>Seeks to a picture frame. The host refuses a frame outside the loaded picture.</summary>
+    public static Status SetArtFrame(long node, int frame) => Client.Set(node, Prop.ArtFrame, frame);
+    /// <summary>Picture frame count; zero until the engine finds the picture on drawing it.</summary>
+    public static int ArtFrames(long node) => (int)Client.Get(node, Prop.ArtFrames);
+    /// <summary>Animation speed as a percentage of the file's speed; default 100.</summary>
+    public static int ArtSpeed(long node) => (int)Client.Get(node, Prop.ArtSpeed);
+    /// <summary>Sets animation speed, 0 (paused) through 1000 percent.</summary>
+    public static Status SetArtSpeed(long node, int percent) => Client.Set(node, Prop.ArtSpeed, percent);
+    public static bool ArtLoop(long node) => Client.Get(node, Prop.ArtLoop) != 0;
+    /// <summary>When false, holds the last frame and delivers ClientEvent.ArtEnded once per play.</summary>
+    public static Status SetArtLoop(long node, bool loop) => Client.Set(node, Prop.ArtLoop, loop ? 1 : 0);
     public static bool Visible(long node) => Client.Get(node, Prop.Visible) != 0;
     public static Status SetVisible(long node, bool value) => Client.Set(node, Prop.Visible, value ? 1 : 0);
     public static Status SetEnabled(long node, bool value) => Client.Set(node, Prop.Enabled, value ? 1 : 0);

@@ -2,14 +2,14 @@ namespace Vera20k;
 
 public sealed unsafe partial class Query
 {
-    public static Query Modifiers() => new(7);
-    public static Query SuperWeapons() => new(8);
+    public static Query Modifiers() => new(QueryScope.Modifiers);
+    public static Query SuperWeapons() => new(QueryScope.SuperWeapons);
 
     public Query Country(long country) => Where(Prop.Country, Op.Eq, Vera20k.Types.Id(country));
     public Query WhereVariable(Var variable, Op op, long value)
         => WhereVariable(variable.Id, op, value);
     public Query WhereVariable(int variableId, Op op, long value)
-        => WithClause(new Clause { Subject = 3, Scope = 1, Prop = variableId, Op = (byte)op, Value = value });
+        => WithClause(new Clause { Subject = (byte)FilterSubject.Var, Scope = (byte)VarTarget.Subject, Prop = variableId, Op = (byte)op, Value = value });
     public Query WithClause(Clause clause) { clauses.Add(clause); return this; }
     public FindResult Page(long[] output, long after = 0)
     {

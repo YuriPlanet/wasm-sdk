@@ -4,6 +4,7 @@
     <VeraConfig Condition="'$(VeraConfig)' == ''">$(MSBuildProjectDirectory)/../vera.json</VeraConfig>
     <VeraOutputDirectory Condition="'$(VeraOutputDirectory)' == ''">$(MSBuildProjectDirectory)/../build</VeraOutputDirectory>
     <VeraToolsDirectory>$(MSBuildProjectDirectory)/obj/vera-tools/source/tools</VeraToolsDirectory>
+    <NetWasmMaximumMemorySizeBytes Condition="'$(VeraWorld)' == 'bot'">33554432</NetWasmMaximumMemorySizeBytes>
     <VeraModuleType Condition="'$(VeraModuleType)' == ''">Mod</VeraModuleType>
   </PropertyGroup>
   <Target Name="VeraPrepareTools">
@@ -44,7 +45,7 @@
     </PropertyGroup>
   </Target>
   <Target Name="VeraBuildModule" DependsOnTargets="VeraPrepareTools" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Error Condition="'$(VeraWorld)' != 'rules' and '$(VeraWorld)' != 'ui'" Text="VeraWorld must be rules or ui." />
+    <Error Condition="'$(VeraWorld)' != 'rules' and '$(VeraWorld)' != 'bot' and '$(VeraWorld)' != 'ui'" Text="VeraWorld must be rules, bot or ui." />
     <Exec Command="dotnet run --file &quot;$(VeraToolsDirectory)/vera.cs&quot; --artifacts-path &quot;$(MSBuildProjectDirectory)/obj/vera-tools&quot; -- finalize &quot;$(NetWasmOutputPath)&quot; &quot;$(NetWasmInteropManifestPath)&quot; &quot;$(VeraRuntimeLayoutPath)&quot; &quot;$(VeraConfig)&quot; &quot;$(VeraWorld)&quot; &quot;$(VeraOutputDirectory)/$(VeraWorld).wasm&quot; &quot;$(VeraWasmOpt)&quot;" />
   </Target>
   <Target Name="VeraCleanModule" AfterTargets="Clean">
