@@ -1,12 +1,13 @@
+using Shared;
 using Vera20k;
 
 public sealed class Mod : RulesModule
 {
-    private readonly Variable frames = new("FrameCount");
+    private readonly Variable frames = new(ModNames.FrameCount);
 
     public override void OnInit()
     {
-        Dispatch.NamedAction("Hello", OnHello);
+        Dispatch.NamedAction(ModNames.Hello, OnHello);
         Sim.Log("C# rules initialized");
     }
 

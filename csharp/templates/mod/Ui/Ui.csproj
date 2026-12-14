@@ -3,6 +3,9 @@
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" Condition="'$(VeraDesktopMSBuild)' == 'true'" />
   <Import Project="Sdk.props" Sdk="NetWasm.Sdk" Version="$(VeraNetWasmVersion)" Condition="'$(VeraDesktopMSBuild)' != 'true'" />
   <Import Project="../Vera20k.Mod.props" />
+  <ItemGroup>
+    <ProjectReference Include="../Shared/Shared.csproj" />
+  </ItemGroup>
   <PropertyGroup>
     <VeraWorld>ui</VeraWorld>
   </PropertyGroup>

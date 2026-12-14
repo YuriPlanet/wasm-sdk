@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="Shared/Shared.csproj" />
   <Project Path="Rules/Rules.csproj" />
   <Project Path="Ui/Ui.csproj" />
 </Solution>

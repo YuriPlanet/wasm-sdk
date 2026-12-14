@@ -1,8 +1,10 @@
 # VERA20K C# SDK and templates
 
-Build C# Mods for VERA20K using NetWasm. Each Mod has a rules project for simulation and a UI project for client-side behavior.
+Build C# Mods for VERA20K using NetWasm. The Mod template creates a rules project for simulation, a UI project for client-side behavior and a Shared class library referenced by both.
 
-Install `Vera20k.Templates` with `dotnet new install`, then run `dotnet new vera-mod -o MyMod` and `dotnet build MyMod/Mod.slnx -c Release`. The generated projects reference the matching `Vera20k.Sdk` package. The solution produces `MyMod/build/rules.wasm` and `MyMod/build/ui.wasm`.
+Install `Vera20k.Templates` with `dotnet new install Vera20k.Templates@0.1.0-preview.7`, then run `dotnet new vera-mod -o MyMod` and `dotnet build MyMod/Mod.slnx -c Release`. The generated module projects reference `Vera20k.Sdk` 0.1.0-preview.3. The solution produces `MyMod/build/rules.wasm` and `MyMod/build/ui.wasm`.
+
+Put common names, message types, payload codecs and pure helpers in Shared. The library is compiled into both modules; it does not share runtime state or produce a separate Wasm module. Keep the names in `Shared/ModNames.cs` aligned with declarations in `vera.json`.
 
 Use .NET SDK 10 or newer and install the .NET 10 runtime for the file-based build tooling. The first build obtains NetWasm packages from NuGet and downloads a checksum-verified Binaryen tool, unless you supply `wasm-opt` via `VERA_WASM_OPT`.
 
@@ -10,7 +12,7 @@ For an independent computer-seat bot (engine RFC 0.5.0), run `dotnet new vera-bo
 
 See the [C# SDK documentation](https://github.com/YuriPlanet/wasm-sdk/blob/main/csharp/README.md) for examples, build settings, and runtime constraints.
 
-Source builds include the RFC 0.6.2 bridge properties and Planning Mode orders,
+SDK 0.1.0-preview.3 includes the RFC 0.6.2 bridge properties and Planning Mode orders,
 1024-unit orders, and incremental `SearchFirst` queries. `First` / `FindFirst`
 scan one page and report `Refused` for an empty incomplete search; check status
 or use the incremental API. Rules/UI default to a Map-compatible 16 MiB. Set

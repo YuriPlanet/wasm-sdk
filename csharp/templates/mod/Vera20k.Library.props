@@ -1,0 +1,23 @@
+<Project>
+  <!-- Guest references are shared by libraries and modules, including Visual Studio's desktop host. -->
+  <Import Project="Vera20k.NetWasm.props" />
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(VeraDesktopMSBuild)' == 'true'">
+    <TargetFramework>net10.0</TargetFramework>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <NoStdLib>true</NoStdLib>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(VeraDesktopMSBuild)' == 'true'">
+    <!-- Keep IntelliSense on the guest API surface, not the desktop framework. -->
+    <SupportedPlatform Include="netwasm" />
+    <PackageReference Include="NetWasm.Ref;NetWasm.App.Ref" Version="[$(VeraNetWasmVersion)]" ExcludeAssets="all" GeneratePathProperty="true" />
+    <Reference Include="$(PkgNetWasm_Ref)/ref/net10.0-netwasm/NetWasm.CoreLib.dll" Private="false" Condition="'$(PkgNetWasm_Ref)' != ''" />
+    <Reference Include="$(PkgNetWasm_App_Ref)/ref/net10.0-netwasm/*.dll" Private="false" Condition="'$(PkgNetWasm_App_Ref)' != ''" />
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>netwasm1.0</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

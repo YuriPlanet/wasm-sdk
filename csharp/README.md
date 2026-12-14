@@ -1,6 +1,6 @@
 # VERA20K C# SDK
 
-C# modules compile ahead of time with NetWasm.Sdk 0.16.1. A Mod solution contains a simulation project and a client project. Building the solution writes both `build/rules.wasm` and `build/ui.wasm`.
+C# modules compile ahead of time with NetWasm.Sdk 0.16.1. The Mod template creates simulation, client and shared-library projects. Building the solution writes both `build/rules.wasm` and `build/ui.wasm`.
 
 ## Requirements
 
@@ -13,12 +13,14 @@ C# modules compile ahead of time with NetWasm.Sdk 0.16.1. A Mod solution contain
 Install the template from NuGet.org once the packages are available.
 
 ```powershell
-dotnet new install Vera20k.Templates@0.1.0-preview.6
+dotnet new install Vera20k.Templates@0.1.0-preview.7
 dotnet new vera-mod -o MyMod
 dotnet build MyMod/Mod.slnx -c Release
 ```
 
-The generated `Mod.slnx` builds `Rules/Rules.csproj` and `Ui/Ui.csproj`. Both reference the compatible `Vera20k.Sdk` version pinned in `Vera20k.Mod.props`, independently of the template version, so no SDK checkout is needed. Copy the resulting `build/rules.wasm` and `build/ui.wasm` into the Mod directory alongside its `mod.ini`.
+The generated `Mod.slnx` builds `Rules/Rules.csproj`, `Ui/Ui.csproj` and `Shared/Shared.csproj`. Rules and UI both reference Shared and the compatible `Vera20k.Sdk` version pinned in `Vera20k.Mod.props`, independently of the template version, so no SDK checkout is needed. Copy the resulting `build/rules.wasm` and `build/ui.wasm` into the Mod directory alongside its `mod.ini`.
+
+Use Shared for message types, payload encoding/decoding, common names and pure helpers. The template's `Shared.ModNames` defines the display name, action name and variable name used by Rules and UI; keep declaration names in sync with `vera.json`. Shared is a NetWasm class library without a module entry point or a dependency on `Vera20k.Sdk`. Its code is compiled into each consuming Wasm module; static fields and other runtime state remain separate between Rules and UI. Keep simulation operations in Rules and client operations in UI, and exchange runtime data through the SDK's messages, notifications and visible variables.
 
 You can open `Mod.slnx` in Visual Studio 2026 to edit the projects with IntelliSense. Use `dotnet build` as shown above to generate the Wasm modules, then load them in VERA20K.
 
