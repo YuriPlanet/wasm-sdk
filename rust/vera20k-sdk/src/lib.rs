@@ -53,16 +53,17 @@ pub mod prelude {
     pub use crate::vars::{GlobalVar, HouseVar, ObjectVar};
     pub use crate::{
         Action, ActionDef, ApproachPointDecision, Blocked, Category, Cell, Command,
-        CommandAllowedDecision, DecideRecord,
+        CommandAllowedDecision, CommandIssuer, DecideRecord,
         DefeatDecision, Event, EventRecord, EventScope, FIXED_ONE, FatalDamageDecision, Find,
         FireDecision, FireEvent,
         Global, House, LaunchDecision, MoveFrameDecision, PathFoundDecision, PathKind, Projectile,
-        ProjectileFrameDecision,
+        ProjectileFrameDecision, RefuseReason, RoutineKind, RoutineParams,
         IniEntryRecord, IniKeyRecord, IniSection, KilledEvent, Layer, Mission, Modifier,
         ModifierOp, ModuleEvent, ModuleEventRecord, NameKind, Op, Order, Outcome,
         ProductionAllowedDecision, ProductionQueuedDecision, Prop, Ref, Relation, Rules, SpeedType,
         Status, TakeDamageDecision, TakeDamageEvent, Target, Techno, TimerEvent, Trigger,
-        TriggerRef, TypeRef, Var, Waypoint, anim_id, fail, fixed, frame, ini, log, lookup, random,
+        TriggerRef, TypeRef, Var, Waypoint, anim_id, budget_left, fail, fixed, frame, ini, log,
+        lookup, random,
     };
     pub use crate::{
         BirthEvent, PassengerAddedEvent, TransportEnteredEvent, TransportExitedEvent,
@@ -308,6 +309,12 @@ pub enum Category {
 /// The current frame.
 pub fn frame() -> i32 {
     unsafe { sys::frame() }
+}
+
+/// Operations remaining in the running call (RFC 0001 0.6.3), after charging
+/// this call's own host cost. Clamped to `i32::MAX`.
+pub fn budget_left() -> i32 {
+    unsafe { sys::budget_left() }
 }
 
 /// A number in `lo..=hi` from this module's own random stream. `lo > hi`
@@ -804,6 +811,8 @@ impl Action {
     pub const CONVERT: i32 = 1034;
     pub const PUSH: i32 = 1035;
     pub const RAISE_EVENT: i32 = 1042;
+    pub const ATTACH_ROUTINE: i32 = 1043;
+    pub const DETACH_ROUTINE: i32 = 1044;
     pub const SET_FACING: i32 = 1045;
     pub const DETACH_ANIM: i32 = 1046;
     /// Trigger-only kinds ([`ActionDef::set_var`], [`ActionDef::module`]).
@@ -1127,6 +1136,44 @@ impl Action {
         Self::run(Self::RAISE_EVENT, target.raw(), &params).map(drop)
     }
 
+    /// Attaches an engine-side micro routine to a computer-controlled unit
+    /// (`AttachRoutine`, 1043, RFC 0001 0.6.5).
+    ///
+    /// Returns `Err(Status::Refused)` without calling the host if any field of
+    /// `routine` is outside the engine's accepted bounds (`health_floor` in
+    /// `-1..=1000`, `standoff_cells` in `0..=64`, `radius_cells` in `0..=64`,
+    /// `hold_frames` in `0..=600`).
+    pub fn attach_routine(
+        target: Techno,
+        kind: RoutineKind,
+        routine: RoutineParams,
+    ) -> Result<()> {
+        if !(-1..=1000).contains(&routine.health_floor)
+            || !(0..=64).contains(&routine.standoff_cells)
+            || !(0..=64).contains(&routine.radius_cells)
+            || !(0..=600).contains(&routine.hold_frames)
+        {
+            return Err(Status::Refused);
+        }
+        let params = params!(
+            id: kind as i32,
+            arg: routine.health_floor,
+            arg2: routine.standoff_cells,
+            value: routine.radius_cells,
+            value2: routine.hold_frames,
+            cell: routine.post.raw(),
+            other: routine.other.0,
+        );
+        Self::run(Self::ATTACH_ROUTINE, target.0, &params).map(drop)
+    }
+
+    /// Detaches this module's routine from `target` (`DetachRoutine`, 1044,
+    /// RFC 0001 0.6.5): only `kind` if `Some`, or any kind if `None`.
+    pub fn detach_routine(target: Techno, kind: Option<RoutineKind>) -> Result<()> {
+        let id = kind.map_or(-1, |k| k as i32);
+        Self::run(Self::DETACH_ROUTINE, target.0, &params!(id: id)).map(drop)
+    }
+
     // Stock actions (5.2) taking a string.
 
     /// Stock 1: the player wins if their country is `country`, else loses.
@@ -1361,6 +1408,80 @@ pub enum Command {
     Harvest = 26,
     /// No units; `value` is a factory kind index (`FACTORY_KINDS`, 2..5).
     TakeProduct = 27,
+    /// Planning Mode waypoint (RFC 0001 0.6.2).
+    PlanWaypoint = 28,
+    PlanConnect = 29,
+    PlanCommit = 30,
+}
+
+/// `RefuseReason` (appendix 8.3, enum 26): `OrderRefused`'s `value2`.
+pub struct RefuseReason;
+
+impl RefuseReason {
+    pub const OTHER: i64 = 0;
+    pub const GONE: i64 = 1;
+    pub const IGNORES_ORDERS: i64 = 2;
+    pub const ILLEGAL_TARGET: i64 = 3;
+    pub const PREREQUISITE: i64 = 4;
+    pub const CANNOT_AFFORD: i64 = 5;
+    pub const QUEUE_FULL: i64 = 6;
+    pub const CANNOT_PLACE: i64 = 7;
+    pub const NOT_READY: i64 = 8;
+    pub const VETOED: i64 = 9;
+    pub const RATE_LIMITED: i64 = 10;
+}
+
+/// `CommandIssuer` (appendix 8.3, enum 28, RFC 0001 0.6.4): `Commanded`'s `id`.
+#[repr(i32)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CommandIssuer {
+    Player = 0,
+    ClientModule = 1,
+    SimModule = 2,
+}
+
+impl CommandIssuer {
+    pub const fn from_id(id: i32) -> Option<Self> {
+        match id {
+            0 => Some(Self::Player),
+            1 => Some(Self::ClientModule),
+            2 => Some(Self::SimModule),
+            _ => None,
+        }
+    }
+}
+
+/// `RoutineKind` (appendix 8.3, enum 29, RFC 0001 0.6.5): engine-side micro
+/// routines attached via [`Action::attach_routine`].
+#[repr(i32)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RoutineKind {
+    /// Break off a hurt unit to a rally post or away from the nearest threat.
+    Retreat = 0,
+    /// Engage, step back while weapon reloads, then re-engage.
+    Kite = 1,
+    /// Hold a spy/capturer clear of nearby hostiles, then capture the target building.
+    SpyApproach = 2,
+    /// Rotate an aircraft's attack target across nearby threats to split fire.
+    AirSplit = 3,
+}
+
+/// Parameters for [`Action::attach_routine`]. Zero fields select the engine
+/// defaults; `health_floor = -1` disables the retreat health floor.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct RoutineParams {
+    /// Permille HP floor (`1..=1000`; `0` engine default; `-1` none).
+    pub health_floor: i32,
+    /// Desired standoff distance in cells (`1..=64`; `0` engine default).
+    pub standoff_cells: i32,
+    /// Threat search radius in cells (`1..=64`; `0` engine default).
+    pub radius_cells: i64,
+    /// Step interval in simulation frames (`1..=600`; `0` engine default).
+    pub hold_frames: i64,
+    /// Optional rally/retreat post cell (`Cell(NO_HANDLE)` for none).
+    pub post: Cell,
+    /// Optional target object for `SpyApproach` (`Techno(NO_HANDLE)` for none).
+    pub other: Techno,
 }
 
 /// Most units one [`Order`] sent through [`House::order`] carries.
@@ -1434,6 +1555,22 @@ impl<'a> Order<'a> {
 
     pub const fn sell(buildings: &'a [Techno]) -> Self {
         Self::new(Command::SellBuilding, 0, 0, buildings)
+    }
+
+    pub const fn toggle_repair(buildings: &'a [Techno]) -> Self {
+        Self::new(Command::ToggleRepair, 0, 0, buildings)
+    }
+
+    pub const fn capture_building(units: &'a [Techno], building: Techno) -> Self {
+        Self::new(Command::CaptureBuilding, building.0, 0, units)
+    }
+
+    pub const fn toggle_infantry_deploy(units: &'a [Techno]) -> Self {
+        Self::new(Command::ToggleInfantryDeploy, 0, 0, units)
+    }
+
+    pub const fn harvest(units: &'a [Techno], cell: Cell) -> Self {
+        Self::new(Command::Harvest, cell.0, 0, units)
     }
 
     pub const fn launch_super_weapon(ty: TypeRef, cell: Cell) -> Self {
@@ -1577,6 +1714,11 @@ impl Find {
     pub fn types(ty: TypeRef) -> Self {
         Self::scope(3).of_type(ty)
     }
+
+    /// Superweapons, by house and type (`owned_by` narrows to one house).
+    pub fn super_weapons() -> Self {
+        Self::scope(8)
+    }
 }
 
 // ------------------------------------------------------------- Properties
@@ -1712,8 +1854,10 @@ impl Cell {
 }
 
 impl Find {
-    /// Reads viewpoint properties (`Relation`, `Revealed`, `Placeable`) for
-    /// `house`.
+    /// Reads viewpoint properties (`Visible`, `Relation`, `Revealed`,
+    /// `Placeable`) for `house`. Setting `seen_by` selects the viewpoint house
+    /// without automatically hiding fogged objects; filter on
+    /// `Prop::Visible == 1` when you only want currently visible targets.
     pub fn seen_by(mut self, house: House) -> Self {
         self.0.query.viewpoint = house.0;
         self

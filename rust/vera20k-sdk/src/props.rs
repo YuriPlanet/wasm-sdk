@@ -243,4 +243,12 @@ impl Prop {
     pub const IgnorePrerequisites: Prop = Prop(232);
     pub const InstantProduction: Prop = Prop(233);
     pub const ProductionQueued: Prop = Prop(234);
+    pub const ArtFrame: Prop = Prop(235);
+    pub const ArtFrames: Prop = Prop(236);
+    pub const ArtSpeed: Prop = Prop(237);
+    pub const ArtLoop: Prop = Prop(238);
+    pub const OnMap: Prop = Prop(239);
+    pub const SeatHouse: Prop = Prop(240);
+    pub const OnBridge: Prop = Prop(241);
+    pub const BridgeDeck: Prop = Prop(242);
 }

@@ -54,6 +54,8 @@ Mod 或地图可以带两种 WebAssembly 模块：
 | 联机测试（Ping） | `rules.wasm` + `ui.wasm`：客户端模块开局后发一个 `Ping`，模拟模块给发送者 1 块钱并回 `Pong`；各机器对消息理解不一致就会不同步 | [Rust](examples/rust/ui-ping) · [TypeScript](examples/typescript/ui-ping) · [C#](examples/csharp/ui-ping) |
 | 击杀星级 | `rules.wasm` + `ui.wasm`：每次击杀累加击杀数，每两次击杀升一级（最高 10 级）；客户端模块用状态模板在单位上画出等级和击杀数 | [TypeScript](examples/typescript/kill-stars) · [C#](examples/csharp/kill-stars) |
 | 佣兵点兵场 | `rules.wasm` + `ui.wasm`：对一个电脑所属方的小型自走棋战役，用普通命令或客户端面板来玩 | [Rust](examples/rust/muster-field) · [TypeScript](examples/typescript/muster-field) · [C#](examples/csharp/muster-field) |
+| AutoPlay 电脑 AI（Bot） | `Bots/*.wasm`（`vera:sim@1.0`）：跨阵营净室遭遇战电脑 AI，使用 `Rules::get` 动态规则识别、`budget_left()` 预算控制、`OrderRefused` 恢复与 `AttachRoutine` 微操（RFC 0.6.3–0.6.5） | [Rust](examples/rust/autoplay-bot) |
+| AutoPlay 副驾驶（Co-pilot） | `Copilots/*.wasm`（`vera:client@1.0`）：运行在独立玩家客户端槽位中的净室副驾驶模块，提供悬浮控制条、`Ctrl+Shift+A` 快捷键、`client::rules_get` 规则读取，并尊重玩家编队与手动命令（RFC 0.6.3–0.6.7） | [Rust](examples/rust/autoplay-copilot) |
 
 ## Rust
 
@@ -99,10 +101,10 @@ dotnet build examples/csharp/ui-ping/Mod.slnx -c Release
 
 ## 使用模块
 
-| 模块 | 放进 Mod | 放进地图 |
-| --- | --- | --- |
-| `rules.wasm` | `Mods/<Mod>/rules.wasm`，和 mod 的 `mod.ini` 放在一起 | 写进地图文件，用游戏自带的 `asset wasm-embed` 工具 |
-| `ui.wasm` | `Mods/<Mod>/ui.wasm` | 还没有工具能写入 |
+| 模块 | 放进 Mod | 放进地图 | 独立目录 |
+| --- | --- | --- | --- |
+| `rules.wasm` | `Mods/<Mod>/rules.wasm`，和 mod 的 `mod.ini` 放在一起 | 写进地图文件，用游戏自带的 `asset wasm-embed` 工具 | `Bots/<名称>.wasm`（遭遇战电脑 AI） |
+| `ui.wasm` | `Mods/<Mod>/ui.wasm` | 还没有工具能写入 | `Copilots/<名称>.wasm`（玩家副驾驶：选项 → 扩展 → 副驾驶） |
 
 打包、INI 触发、限制和调试见[指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md)。
 

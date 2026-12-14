@@ -79,6 +79,8 @@ unsafe extern "C" {
         key: i32,
         out: *mut i32,
     ) -> i32;
+    /// Operations remaining in the running call (RFC 0001 0.6.3).
+    pub fn budget_left() -> i32;
 }
 
 #[link(wasm_import_module = "vera:client@1.0")]
@@ -134,6 +136,18 @@ unsafe extern "C" {
         data_len: i32,
     ) -> i32;
     pub fn client_status(ptr: *const u8, len: i32) -> i32;
+    /// Operations remaining in the running client frame (RFC 0001 0.6.3).
+    pub fn client_budget_left() -> i32;
+    /// Raw INI value from the match's merged rules (RFC 0001 0.6.6).
+    pub fn client_rules_get(
+        sec: *const u8,
+        sec_len: i32,
+        key: *const u8,
+        key_len: i32,
+        out: *mut u8,
+        cap: i32,
+        len_out: *mut i32,
+    ) -> i32;
 }
 
 /// `ClientEventRecord`, 32 bytes, read in place in `client_on_events`.

@@ -54,6 +54,8 @@ Most examples exist in Rust and in TypeScript and behave the same. Each is one `
 | UI ping | `rules.wasm` + `ui.wasm`: the client module sends one `Ping`; the simulation module gives the sender a credit and answers `Pong`, so machines that disagree about a message desync | [Rust](examples/rust/ui-ping) · [TypeScript](examples/typescript/ui-ping) · [C#](examples/csharp/ui-ping) |
 | Kill stars | `rules.wasm` + `ui.wasm`: kills raise a unit's level every two kills, up to 10; the client module draws the level and kill count with status templates | [TypeScript](examples/typescript/kill-stars) · [C#](examples/csharp/kill-stars) |
 | Muster Field | `rules.wasm` + `ui.wasm`: a small auto-battler against one computer house, played with ordinary orders or the client panels | [Rust](examples/rust/muster-field) · [TypeScript](examples/typescript/muster-field) · [C#](examples/csharp/muster-field) |
+| AutoPlay Bot | `Bots/*.wasm` (`vera:sim@1.0`): clean-room, faction-agnostic skirmish AI bot using dynamic `Rules::get` discovery, `budget_left()` throttling, `OrderRefused` recovery, and `AttachRoutine` micro (RFC 0.6.3–0.6.5) | [Rust](examples/rust/autoplay-bot) |
+| AutoPlay Co-pilot | `Copilots/*.wasm` (`vera:client@1.0`): clean-room player co-pilot in the isolated player UI slot with an overlay HUD, `Ctrl+Shift+A` toggle, `client::rules_get` discovery, and respect for player control groups and manual orders (RFC 0.6.3–0.6.7) | [Rust](examples/rust/autoplay-copilot) |
 
 ## Rust
 
@@ -99,10 +101,10 @@ Each solution writes `build/rules.wasm` and `build/ui.wasm` under its example di
 
 ## Using a module
 
-| Module | In a mod | In a map |
-| --- | --- | --- |
-| `rules.wasm` | `Mods/<Mod>/rules.wasm`, beside the mod's `mod.ini` | Inside the map file, written by the game's `asset wasm-embed` tool |
-| `ui.wasm` | `Mods/<Mod>/ui.wasm` | Not written by any tool yet |
+| Module | In a mod | In a map | Standalone folder |
+| --- | --- | --- | --- |
+| `rules.wasm` | `Mods/<Mod>/rules.wasm`, beside the mod's `mod.ini` | Inside the map file, written by the game's `asset wasm-embed` tool | `Bots/<name>.wasm` for computer skirmish bots |
+| `ui.wasm` | `Mods/<Mod>/ui.wasm` | Not written by any tool yet | `Copilots/<name>.wasm` for player co-pilots (Options → Extensions → Co-pilot) |
 
 The [guide](https://github.com/YuriPlanet/vera20k/blob/main/docs/en/wasm-modules/guide.md) covers packaging, INI triggers, limits and debugging.
 
