@@ -41,6 +41,8 @@ public static class Cell
     public static long Overlay(long cell) => Sim.Get(cell, Prop.Overlay);
     public static long Ore(long cell) => Sim.Get(cell, Prop.Ore);
     public static long Waypoint(long cell) => Sim.Get(cell, Prop.Waypoint);
+    /// <summary>Standing bridge deck: 0 none, 1 high bridge, 2 low bridge.</summary>
+    public static int BridgeDeck(long cell) => (int)Sim.Get(cell, Prop.BridgeDeck);
     public static bool Passable(long cell, SpeedType speed) => Sim.Get(cell, (Prop)((int)Prop.Passable_Foot + (int)speed)) != 0;
 }
 

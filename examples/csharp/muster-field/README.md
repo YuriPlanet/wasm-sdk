@@ -12,6 +12,10 @@ dotnet build examples/csharp/muster-field/Mod.slnx -c Release
 
 `Shared/` 保存规则端和客户端共用的表格、文本与消息协议，由两个项目直接编译。
 
+开局发现按逻辑帧推进：`Rules/camp-search.cs` 保留阵营分页、玩家落点和电脑基地查询
+的游标，每帧最多一次 `find`。空页仍有后续时保持等待，查询全部完成后才清理
+起始单位并进入招募阶段；真正查无基地和查询失败分别给出提示。
+
 参考原例：[Rust](../../rust/muster-field) · [TypeScript](../../typescript/muster-field)。
 
 ## 权利声明

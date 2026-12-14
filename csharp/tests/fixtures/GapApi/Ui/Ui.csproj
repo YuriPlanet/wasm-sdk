@@ -1,0 +1,6 @@
+<Project Sdk="NetWasm.Sdk/0.16.1">
+  <Import Project="$(VeraSdkPath)/build/Vera20k.Mod.props" />
+  <PropertyGroup><VeraWorld>ui</VeraWorld><DefineConstants>$(DefineConstants);CLIENT</DefineConstants></PropertyGroup>
+  <ItemGroup><Compile Include="../Checks.cs" Link="Checks.cs" /></ItemGroup>
+  <Import Project="$(VeraSdkPath)/build/Vera20k.Mod.targets" />
+</Project>

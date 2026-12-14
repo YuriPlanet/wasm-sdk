@@ -9,6 +9,7 @@
     <LangVersion>latest</LangVersion>
     <NetWasmManagedLoopVectorization>Disabled</NetWasmManagedLoopVectorization>
     <NetWasmRawWasm>true</NetWasmRawWasm>
+    <!-- Early restore default; Vera20k.Mod.targets applies the validated module memory policy. -->
     <NetWasmMaximumMemorySizeBytes>16777216</NetWasmMaximumMemorySizeBytes>
   </PropertyGroup>
 </Project>

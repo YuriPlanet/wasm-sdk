@@ -16,7 +16,7 @@ public sealed unsafe partial class Order
     public static Order QueueProduction(long type) => new(Command.QueueProduction, 0, type);
     public byte[] Encode()
     {
-        if (Units.Length > 64) return new byte[0];
+        if (Units.Length > MaxUnits) return new byte[0];
         byte[] bytes = new byte[24 + Units.Length * 8];
         fixed (byte* pointer = bytes)
         {

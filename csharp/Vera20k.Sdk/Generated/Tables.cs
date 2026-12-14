@@ -244,6 +244,8 @@ public enum Prop
     ArtLoop = 238,
     OnMap = 239,
     SeatHouse = 240,
+    OnBridge = 241,
+    BridgeDeck = 242,
 }
 
 public enum NameKind
@@ -380,6 +382,9 @@ public enum Command
     Enter = 25,
     Harvest = 26,
     TakeProduct = 27,
+    PlanWaypoint = 28,
+    PlanConnect = 29,
+    PlanCommit = 30,
 }
 
 public enum Layer

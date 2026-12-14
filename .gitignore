@@ -13,4 +13,4 @@ examples/csharp/**/obj/
 
 !/csharp/build/
 
-/artifacts/nuget/
+/artifacts

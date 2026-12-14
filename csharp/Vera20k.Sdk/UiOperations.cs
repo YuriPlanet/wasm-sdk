@@ -99,7 +99,6 @@ public static class Local
     public static Status HomeCamera() => Client.Action(ClientActionKind.HomeCamera);
     public static Status Select(long[] units, bool append)
     {
-        if (units.Length > Order.MaxUnits) return Client.Check((int)Status.Refused);
         return Client.Action(ClientActionKind.Select, 0, new ActionParams { Value = append ? 1 : 0 }, "", MemoryMarshal.AsBytes(units.AsSpan()));
     }
     public static Status Flash(long target, long frames) => Client.Action(ClientActionKind.FlashObject, target, new ActionParams { Value = frames });
@@ -144,18 +143,19 @@ public static partial class Client
 {
     public static long Viewer() => Get(Refs.Settings, Prop.Viewer);
     public static bool IsSpectator() => Get(Refs.Settings, Prop.IsSpectator) != 0 && LastStatus == Status.Ok;
+    /// <summary>Search one page only. Zero with Ok means exhausted; zero with Refused can mean
+    /// an empty incomplete page or a host refusal. Use SearchFirst to distinguish progress
+    /// from failure and continue searches across render callbacks.</summary>
     public static long FindFirst(Query query)
     {
         long[] output = new long[1];
-        long after = 0;
-        do
-        {
-            FindResult result = Find(query, output, after);
-            if (LastStatus != Status.Ok) return 0;
-            if (result.Count > 0) return output[0];
-            after = result.Next;
-        } while (after != 0);
+        FindResult result = Find(query, output);
+        if (LastStatus != Status.Ok) return 0;
+        if (result.Count > 0) return output[0];
+        if (result.Next != 0) Check((int)Status.Refused);
         return 0;
     }
+    /// <summary>Snapshot a query for one-page advances across render callbacks.</summary>
+    public static ClientQuerySearch SearchFirst(Query query) => new(query);
     public static FindResult FindPage(Query query, long[] output, long after = 0) => Find(query, output, after);
 }

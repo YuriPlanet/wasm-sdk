@@ -64,6 +64,12 @@ public static unsafe partial class Client
     /// <summary>Reads whether an object is on the map, subject to the viewer's visibility.</summary>
     public static bool OnMap(long reference) => Get(reference, Prop.OnMap) != 0;
 
+    /// <summary>Whether a visible object stands on a high bridge deck. Check LastStatus for hidden objects.</summary>
+    public static bool OnBridge(long reference) => Get(reference, Prop.OnBridge) != 0;
+
+    /// <summary>Standing bridge deck: 0 none, 1 high bridge, 2 low bridge. Requires current sight; check LastStatus.</summary>
+    public static int BridgeDeck(long cell) => (int)Get(cell, Prop.BridgeDeck);
+
     public static string GetText(long reference, Prop property)
     {
         int id = (int)Get(reference, property);

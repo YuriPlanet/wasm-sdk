@@ -39,6 +39,13 @@ Mod 产物位于示例的 `build/rules.wasm` 和 `build/ui.wasm`。将两者放�
 
 模块类继承 `RulesModule` 或 `ClientModule`，Wasm 入口由构建生成；示例不需要指针、`unsafe` 或手写导出。模板、构建要求及运行时限制见 [C# SDK 文档](../../csharp/README.md)。
 
+当前源码中的 `Query.First()` / `Client.FindFirst()` 只扫描一页。旧示例中的同步
+查询适用于小型演示场景；在较大的地图上，返回 0 时应检查 `LastStatus`，不能将
+`Refused` 当作确定不存在。需要完整查找时，按 [SDK 增量查询示例](../../csharp/README.md#queries-across-frames)
+使用 `SearchFirst()`，每个逻辑帧或 render callback 调用一次 `Advance()`。
+`muster-field` 的开局发现已使用该模式，可参考其 `Rules/camp-search.cs`；它同时
+处理阵营列表分页，并在完整查询结束前保留等待阶段。
+
 示例通过 `UnitNames`、`BuildingNames`、`WeaponNames` 等 SDK 常量引用原版规则名；示例自己定义的类型和配置键仍保留在示例中。
 
 ## 独立 Bot 席位

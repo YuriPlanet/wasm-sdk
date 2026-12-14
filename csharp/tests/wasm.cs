@@ -18,11 +18,18 @@ try
     {
         case "smoke" when args.Length <= 1:
             ModuleSmokeTests.Run(root);
+            GapTests.Run(root, Path.Combine(root, "csharp/tests/fixtures/GapApi/build"), 256);
+            CampTests.Run(root);
             BotSmokeTests.Run(root); break;
+        case "gaps" when args.Length is 1 or 3:
+            GapTests.Run(root, args.Length == 3 ? Path.GetFullPath(args[1]) : Path.Combine(root, "csharp/tests/fixtures/GapApi/build"),
+                args.Length == 3 ? int.Parse(args[2]) : 256); break;
         case "bot" when args.Length == 1:
             BotSmokeTests.Run(root); break;
+        case "camp" when args.Length == 1:
+            CampTests.Run(root); break;
         default:
-            Console.Error.WriteLine("Usage: dotnet run --file csharp/tests/wasm.cs -- [smoke | bot]");
+            Console.Error.WriteLine("Usage: dotnet run --file csharp/tests/wasm.cs -- [smoke | bot | camp | gaps [directory pages]]");
             return 2;
     }
     return 0;
@@ -233,6 +240,281 @@ internal static class ModuleSmokeTests
     }
 }
 
+internal static class CampTests
+{
+    public static void Run(string root)
+    {
+        using var module = new WasmModule(Path.Combine(root, "csharp/tests/fixtures/CampSearch/build/rules.wasm"));
+        foreach (string scenario in new[] { "late", "absent", "refused", "two-humans", "player-absent" })
+        {
+            int frame = 0, lastFindFrame = -1, firstBaseFrame = -1, finds = 0;
+            var logs = new List<string>();
+            long House(int index) => (1L << 47) | (uint)index;
+            var callbacks = new Dictionary<string, ImportCallback>
+            {
+                ["log"] = (h, a) => { logs.Add(h.Text(a[0].AsInt32(), a[1].AsInt32())); return 0; },
+                ["lookup"] = (h, a) =>
+                {
+                    Check.Equal(0, a[0].AsInt32());
+                    string name = h.Text(a[1].AsInt32(), a[2].AsInt32());
+                    Check.True(name is "AMCV" or "GACNST");
+                    h.Put32(a[3].AsInt32(), name == "AMCV" ? 1 : 2); return 0;
+                },
+                ["get"] = (h, a) =>
+                { Check.Equal(101L, a[0].AsInt64()); Check.Equal(9, a[1].AsInt32()); h.Put64(a[2].AsInt32(), (2L << 48) | (10L << 16) | 10); return 0; },
+                ["find"] = (h, a) =>
+                {
+                    Check.True(frame > lastFindFrame, "multiple camp pages in one frame");
+                    lastFindFrame = frame; finds++;
+                    int q = a[0].AsInt32(), output = a[2].AsInt32(), result = a[4].AsInt32();
+                    int scope = h.I32(q), count = 0; long after = h.I64(q + 48), next = 0;
+                    if (scope == 1)
+                    {
+                        Check.Equal(16, a[3].AsInt32()); Check.Equal(1, h.I32(q + 56));
+                        Check.Equal(88, h.I32(q + 68)); // IsHuman
+                        bool human = h.I64(q + 72) == 1;
+                        if (after == 0) next = 10; // Empty first page must be retained.
+                        else if (after == 10)
+                        {
+                            h.Put64(output, House(human ? 1 : 2)); count = 1; next = 20;
+                        }
+                        else
+                        {
+                            Check.Equal(20L, after);
+                            if (!human) { h.Put64(output, House(3)); h.Put64(output + 8, House(4)); count = 2; }
+                            else if (scenario == "two-humans") { h.Put64(output, House(5)); count = 1; }
+                        }
+                    }
+                    else
+                    {
+                        Check.Equal(0, scope); Check.Equal(1, a[3].AsInt32());
+                        long owner = h.I64(q + 32), type = h.I64(q + 24);
+                        if (owner == House(1))
+                        {
+                            Check.Equal(0L, type);
+                            if (after == 0) next = 100;
+                            else { Check.Equal(100L, after); if (scenario != "player-absent") { count = 1; h.Put64(output, 101); } }
+                        }
+                        else
+                        {
+                            Check.True(owner == House(2) || owner == House(3) || owner == House(4));
+                            Check.True(type == (1L << 48 | 1) || type == (1L << 48 | 2));
+                            if (firstBaseFrame < 0) firstBaseFrame = frame;
+                            Check.Equal(0, logs.Count, "camp decided before base scan finished");
+                            if (scenario == "refused") return 3;
+                            if (after == 0) next = 200;
+                            else if (after == 200) next = 300;
+                            else
+                            {
+                                Check.Equal(300L, after);
+                                if (scenario == "late" && owner != House(2) && type == (1L << 48 | 2))
+                                { count = 1; h.Put64(output, owner == House(3) ? 201 : 202); }
+                            }
+                        }
+                    }
+                    h.Put32(result, count); h.Put32(result + 4, 0); h.Put64(result + 8, next); return 0;
+                }
+            };
+            using var host = new WasmInstance(module, "vera:sim@1.0", callbacks);
+            host.Call("vera_init"); host.Call("on_scenario_start");
+            for (frame = 1; frame <= 80 && logs.Count == 0; frame++) host.Call("on_frame");
+            Check.Equal(1, logs.Count);
+            if (scenario == "late") { Check.Equal("camp ready", logs[0]); Check.True(frame > firstBaseFrame + 3); }
+            else if (scenario == "refused") Check.Equal("camp failed: Refused", logs[0]);
+            else Check.True(logs[0].StartsWith("camp invalid: ", StringComparison.Ordinal));
+            int completedFinds = finds;
+            for (int i = 0; i < 3; i++) { frame++; host.Call("on_frame"); }
+            Check.Equal(completedFinds, finds); Check.Equal(1, logs.Count);
+            Console.WriteLine($"PASS camp: {scenario}, bounded pages and terminal state");
+        }
+    }
+}
+
+internal static class GapTests
+{
+    private const long Bridge = (2L << 48) | (10L << 16) | 10;
+    // Independent ABI expectations: do not infer the expected signature from the
+    // module, SDK assembly or abi.json used by the production finalizer.
+    private static void CheckImports(WasmModule module, bool client)
+    {
+        foreach (var import in module.Module.Imports)
+        {
+            Check.Equal(client ? "vera:client@1.0" : "vera:sim@1.0", import.ModuleName);
+            Check.True(import is FunctionImport);
+            var function = (FunctionImport)import;
+            ValueKind[] parameters = import.Name switch
+            {
+                "log" or "client_log" or "client_send_order" => [ValueKind.Int32, ValueKind.Int32],
+                "get" or "client_get" or "order" => [ValueKind.Int64, ValueKind.Int32, ValueKind.Int32],
+                "find" or "client_find" => [ValueKind.Int32, ValueKind.Int32, ValueKind.Int32, ValueKind.Int32, ValueKind.Int32],
+                "random" or "client_random" or "trigger_create" => [ValueKind.Int32, ValueKind.Int32, ValueKind.Int32],
+                "trigger_bind" => [ValueKind.Int64, ValueKind.Int64],
+                "trigger_remove" => [ValueKind.Int64],
+                "client_action" => [ValueKind.Int32, ValueKind.Int64, ValueKind.Int32, ValueKind.Int32],
+                _ => throw new InvalidDataException($"Unexpected gap import {import.Name}")
+            };
+            Check.Sequence(parameters, function.Parameters);
+            Check.Sequence(import.Name is "log" or "client_log" ? Array.Empty<ValueKind>() : [ValueKind.Int32], function.Results);
+        }
+    }
+    public static void Run(string root, string directory, int pages)
+    {
+        foreach (string world in new[] { "rules", "ui" })
+        {
+            bool client = world == "ui";
+            using var module = new WasmModule(Path.Combine(directory, world + ".wasm"));
+            CheckImports(module, client);
+            int delivery = BinaryPrimitives.ReadInt32LittleEndian(module.Sections("vera.delivery").Single().AsSpan(1));
+            int frame = 0, eventKey = 0, orders = 0, selections = 0;
+            bool collapsed = false;
+            var logs = new List<string>();
+            var queries = new Dictionary<(int Frame, int Type), int>();
+            ImportCallback get = (h, a) =>
+            {
+                long reference = a[0].AsInt64(); int prop = a[1].AsInt32();
+                long value; int status = 0;
+                if (prop == 241)
+                {
+                    Check.True(reference is 101 or 102 or 103);
+                    value = reference == 101 ? 1 : 0;
+                    if (reference == 103) { Check.True(client); status = 1; }
+                }
+                else
+                {
+                    Check.Equal(242, prop); Check.True(reference >= Bridge && reference <= Bridge + (3L << 16));
+                    int x = (int)((reference >> 16) & 65535);
+                    value = x == 10 ? (collapsed ? 0 : 1) : x == 11 ? 2 : 0;
+                    if (x == 13) { Check.True(client); status = 3; }
+                }
+                h.Put64(a[2].AsInt32(), value); return status;
+            };
+            ImportCallback order = (h, a) =>
+            {
+                int index = client ? 0 : 1, ptr = a[index].AsInt32(), length = a[index + 1].AsInt32();
+                int kind = h.I32(ptr), count = h.I32(ptr + 4); long target = h.I64(ptr + 8), value = h.I64(ptr + 16);
+                Check.True(count is >= 0 and <= 1024); Check.Equal(24 + count * 8, length);
+                for (int i = 0; i < count; i++) Check.Equal(1000L + i, h.I64(ptr + 24 + i * 8));
+                if (!client)
+                {
+                    long owner = a[0].AsInt64();
+                    if (owner == ((1L << 47) | 9)) { Check.Equal(30, kind); orders++; return 4; }
+                    if (owner == ((1L << 47) | 10)) { Check.Equal(30, kind); orders++; return 3; }
+                    Check.Equal((1L << 47) | 2, owner);
+                }
+                if (orders < 3)
+                {
+                    Check.Equal(0, kind); Check.Equal(Bridge, target); Check.Equal(0L, value);
+                    Check.Equal(new[] { 64, 65, 1024 }[orders], count);
+                }
+                else if (orders < 13)
+                {
+                    Check.Equal(28, kind); Check.Equal(1, count);
+                    int command = new[] { 0, 1, 3, 4, 5, 17, 18, 21, 25, 26 }[orders - 3];
+                    Check.Equal((long)command, value);
+                    Check.Equal(command is 0 or 4 or 5 or 21 or 26 ? Bridge : 101L, target);
+                }
+                else if (orders < 15)
+                {
+                    Check.Equal(29, kind); Check.Equal(1, count); Check.Equal(0L, value);
+                    Check.Equal(orders == 13 ? Bridge : 101L, target);
+                }
+                else { Check.Equal(15, orders); Check.Equal(30, kind); Check.Equal(0, count); Check.Equal(0L, target); Check.Equal(0L, value); }
+                orders++;
+                return client && kind is >= 28 and <= 30 ? 4 : 0;
+            };
+            ImportCallback find = (h, a) =>
+            {
+                int ptr = a[0].AsInt32(), length = a[1].AsInt32(), output = a[2].AsInt32(), result = a[4].AsInt32();
+                Check.Equal(1, a[3].AsInt32());
+                int type = (int)(h.I64(ptr + 24) & 0xffffffffL); Check.True(type is >= 1 and <= 6);
+                Check.Equal((1L << 48) | (uint)type, h.I64(ptr + 24));
+                int clauses = h.I32(ptr + 56); Check.Equal(64 + clauses * 16, length); Check.Equal(type <= 2 ? 1 : 0, clauses);
+                if (clauses == 1)
+                {
+                    Check.Equal(type == 1 ? 0 : 2, h.I32(ptr));
+                    Check.Equal(type == 1 ? 241 : 242, h.I32(ptr + 68));
+                    Check.Equal(type == 1 ? 1L : 2L, h.I64(ptr + 72));
+                    Check.Equal((byte)0, h.Bytes(ptr + 65, 1)[0]);
+                }
+                var key = (frame, type); queries.TryGetValue(key, out int calls); queries[key] = calls + 1;
+                Check.Equal(0, calls, "more than one page per search/callback");
+                long after = h.I64(ptr + 48); int count = 0; long next = 0;
+                if (frame == 0)
+                {
+                    Check.Equal(0L, after);
+                    if (type == 1) next = 10;
+                    else
+                    {
+                        Check.True(type is >= 4 and <= 6);
+                        if (type == 4) { count = 1; h.Put64(output, 888); }
+                        if (type == 6) return 3;
+                    }
+                }
+                else if (type == 1)
+                {
+                    Check.True(frame <= 3, "completed search called host");
+                    Check.Equal(frame == 1 ? 0L : frame == 2 ? 10L : 30L, after);
+                    if (frame == 3) { count = 1; h.Put64(output, 777); }
+                    else next = frame == 1 ? 10 : 30;
+                }
+                else if (type == 2)
+                {
+                    Check.True(frame <= 2); Check.Equal(frame == 1 ? 0L : 20L, after); next = frame == 1 ? 20 : 0;
+                }
+                else { Check.Equal(1, frame); Check.Equal(0L, after); return 3; }
+                h.Put32(result, count); h.Put32(result + 4, 0); h.Put64(result + 8, next); return 0;
+            };
+            var callbacks = new Dictionary<string, ImportCallback>
+            {
+                [client ? "client_log" : "log"] = (h, a) => { logs.Add(h.Text(a[0].AsInt32(), a[1].AsInt32())); return 0; },
+                [client ? "client_get" : "get"] = get,
+                [client ? "client_find" : "find"] = find,
+                [client ? "client_send_order" : "order"] = order,
+                [client ? "client_random" : "random"] = (h, a) =>
+                { Check.Equal(int.MinValue, a[0].AsInt32()); Check.Equal(int.MaxValue, a[1].AsInt32()); h.Put32(a[2].AsInt32(), int.MaxValue); return 0; },
+                ["trigger_create"] = (h, a) =>
+                {
+                    int ptr = a[0].AsInt32(); Check.Equal(144, a[1].AsInt32()); Check.Equal(31, h.I32(ptr + 32));
+                    Check.Equal(1, h.I32(ptr + 24)); Check.Equal(1, h.I32(ptr + 28)); Check.Equal(1036, h.I32(ptr + 64));
+                    eventKey = h.I32(ptr + 72); h.Put64(a[2].AsInt32(), 9001); return 0;
+                },
+                ["trigger_bind"] = (_, a) => { Check.Equal(9001L, a[0].AsInt64()); Check.Equal(Bridge, a[1].AsInt64()); return 0; },
+                ["trigger_remove"] = (_, _) => throw new InvalidDataException("unexpected trigger removal"),
+                ["client_action"] = (h, a) =>
+                {
+                    Check.Equal(5, a[0].AsInt32()); int ptr = a[2].AsInt32(); Check.Equal(72, a[3].AsInt32());
+                    Check.Equal((long)selections, h.I64(ptr + 16)); int count = selections == 0 ? 65 : 1025;
+                    Check.Equal(count * 8, h.I32(ptr + 68)); int data = h.I32(ptr + 64);
+                    for (int i = 0; i < count; i++) Check.Equal(1000L + i, h.I64(data + i * 8));
+                    selections++; return 0;
+                }
+            };
+            using var host = new WasmInstance(module, client ? "vera:client@1.0" : "vera:sim@1.0", callbacks);
+            try
+            {
+                host.Call(client ? "client_init" : "vera_init"); host.Call(client ? "client_on_start" : "on_scenario_start");
+                Check.Sequence(new[] { "start checks ok" }, logs);
+                Check.Equal(client ? 16 : 18, orders); Check.Equal(client ? 2 : 0, selections);
+                for (frame = 1; frame <= 4; frame++)
+                {
+                    if (client) host.Call("client_on_render", 0.016f, 0f); else host.Call("on_frame");
+                }
+                Check.Equal(10, queries.Values.Sum());
+                if (!client)
+                {
+                    collapsed = true; host.Bytes(delivery, 120).Clear();
+                    host.Put32(delivery, eventKey); host.Put32(delivery + 4, 31);
+                    host.Put64(delivery + 16, Bridge); host.Put64(delivery + 64, Bridge);
+                    host.Call("on_events", delivery, 1); Check.Equal("bridge event ok", logs[^1]);
+                }
+                host.CheckMemoryLimit(client ? Math.Min(pages, 512) : pages);
+            }
+            catch (Exception error) { throw new InvalidDataException($"{world} gap fixture failed; guest logs: {string.Join(", ", logs)}", error); }
+            Console.WriteLine($"PASS {world}: bridge, planning wire/status, unit boundaries, query continuations, memory maximum");
+        }
+    }
+}
+
 // 故意与 SDK 独立，使用线协议编号检查真实 Wasm 的参数编码。
 internal static class BotWire
 {
@@ -379,7 +661,7 @@ internal sealed class BotHost : IDisposable
     {
         Check.Equal(House,owner);
         int command=v.I32(ptr),count=v.I32(ptr+4);
-        Check.True(count>=0 && count<=64); Check.Equal(24+count*8,length);
+        Check.True(count>=0 && count<=1024); Check.Equal(24+count*8,length);
         var units=Enumerable.Range(0,count).Select(i=>v.I64(ptr+24+i*8)).ToArray();
         foreach(long unit in units)
             Check.True(Objects.Any(o=>o.Ref==unit&&o.Owner==House&&o.OnMap==1&&o.Health>0),"invalid ordered unit");

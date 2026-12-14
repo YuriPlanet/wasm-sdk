@@ -1,0 +1,8 @@
+<Project Sdk="NetWasm.Sdk/0.16.1">
+  <Import Project="$(VeraSdkPath)/build/Vera20k.Mod.props" />
+  <PropertyGroup><VeraWorld>rules</VeraWorld></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../../../examples/csharp/muster-field/Rules/camp-search.cs" Link="camp-search.cs" />
+  </ItemGroup>
+  <Import Project="$(VeraSdkPath)/build/Vera20k.Mod.targets" />
+</Project>

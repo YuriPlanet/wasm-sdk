@@ -9,3 +9,11 @@ Use .NET SDK 10 or newer and install the .NET 10 runtime for the file-based buil
 For an independent computer-seat bot (engine RFC 0.5.0), run `dotnet new vera-bot -o MyBot` and `dotnet build MyBot/Bot.slnx -c Release`. The template provides an empty `BotModule` skeleton with `<VeraWorld>bot</VeraWorld>` and produces only `MyBot/build/bot.wasm`; no strategy or sample behavior is included. Use `Globals.SeatHouse()` for the assigned house; bot builds omit `on_rules` and reject variable declarations. Copy the module into the engine settings folder's `Bots` directory and select it for a Skirmish computer seat.
 
 See the [C# SDK documentation](https://github.com/YuriPlanet/wasm-sdk/blob/main/csharp/README.md) for examples, build settings, and runtime constraints.
+
+Source builds include the RFC 0.6.2 bridge properties and Planning Mode orders,
+1024-unit orders, and incremental `SearchFirst` queries. `First` / `FindFirst`
+scan one page and report `Refused` for an empty incomplete search; check status
+or use the incremental API. Rules/UI default to a Map-compatible 16 MiB. Set
+`VeraModuleSource=mod` for a 32 MiB Mod maximum, and use `VeraModAiSeats` only on
+controller Mod rules projects. Bots allow 32 MiB. Use `VeraMemoryMiB` for a smaller
+maximum; the engine still enforces the actual match allowance and permissions.

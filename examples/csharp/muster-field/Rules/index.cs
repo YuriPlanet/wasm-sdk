@@ -21,9 +21,7 @@ internal static class EntryModule
     /** What a computer opponent starts with or deploys into. */
     public static string[] BASE_TYPES = [UnitNames.AlliedMcv, UnitNames.SovietMcv, UnitNames.YuriMcv, BuildingNames.AlliedConstructionYard, BuildingNames.SovietConstructionYard, BuildingNames.YuriConstructionYard];
 
-    public static long[] HUMANS = new long[2];
-
-    public static long[] HOUSES = new long[16];
+    private static CampSearch? opening;
 
     /** Runs as the engine executes a player's order. It may only read the game. */
     public static void Command(ref DecideRecord decision)
@@ -73,48 +71,19 @@ internal static class EntryModule
         }
     }
 
-    public static bool HasBase(long house)
-    {
-        for (var at = 0; at < BASE_TYPES.Length; at++) {
-            var ty = Rules.TechnoType(BASE_TYPES[at]);
-            if (ty != Refs.None && Query.Objects().OwnedBy(house).OfType(ty).First() != Refs.None) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     public static void OpenCamp()
     {
-        var found = Query.Houses().Where(Prop.IsHuman, Op.Eq, 1).Page(HUMANS, 0);
-        if (Sim.LastStatus != Vera20k.Status.Ok || found.Count != 1) {
+        opening ??= new CampSearch(BASE_TYPES);
+        var state = opening.Advance();
+        if (state == CampSearchState.Pending) return;
+        if (state != CampSearchState.Ready) {
             StateApi.SetPhase(StateApi.OVER);
-            Sim.Log("佣兵点兵场只支持一名玩家。");
+            Sim.Log(opening.Error);
             return;
         }
-        long player = HUMANS[0];
-        var first = Query.Objects().OwnedBy(player).First();
-        var campCell = Sim.Get(first, Prop.Cell);
-        var campRead = Sim.LastStatus == Vera20k.Status.Ok;
-        var page = Query.Houses().Where(Prop.IsHuman, Op.Eq, 0).Page(HOUSES, 0);
-        var computers = Sim.LastStatus == Vera20k.Status.Ok ? page.Count : 0;
-        long enemy = Refs.None;
-        for (var at = 0; at < computers; at++) {
-            long house = HOUSES[at];
-            if (HasBase(house)) {
-                if (enemy == Refs.None) {
-                    enemy = house;
-                }
-                WorldApi.ClearForces(house);
-            }
-        }
-        if (!campRead || enemy == Refs.None) {
-            StateApi.SetPhase(StateApi.OVER);
-            Sim.Log("佣兵点兵场需要一个电脑对手，并打开“基地”选项。");
-            return;
-        }
-        StateApi.SetSides(player, enemy, campCell);
-        WorldApi.ClearForces(player);
+        StateApi.SetSides(opening.Player, opening.Enemy, opening.Camp);
+        foreach (long house in opening.BaseHouses) WorldApi.ClearForces(house);
+        WorldApi.ClearForces(opening.Player);
         Actions.RevealAll();
         CampaignApi.Begin();
         Muster();
@@ -190,5 +159,6 @@ internal static class EntryModule
 
     public static void Initialize()
     {
+        opening = null;
     }
 }

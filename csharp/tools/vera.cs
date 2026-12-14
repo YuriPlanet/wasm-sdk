@@ -39,8 +39,15 @@ internal static class Program
                 case ["prepare", var input, var output]:
                     Prepare(input, output);
                     break;
+                case ["memory-check", var world, var source, var seats, var memoryMiB]:
+                    Console.WriteLine("Wasm memory maximum: " + MemoryPolicy.Pages(world, source, seats, memoryMiB) / 16 + " MiB");
+                    break;
+                case ["finalize", var input, var interop, var layout, var config, var world, var output, var optimizer, var source, var seats, var memoryMiB]:
+                    int pages = MemoryPolicy.Pages(world, source, seats, memoryMiB);
+                    Finalizer.Run(input, interop, layout, config, world, output, await NativeTools.ResolveOptimizer(optimizer), pages);
+                    break;
                 case ["finalize", var input, var interop, var layout, var config, var world, var output, var optimizer]:
-                    Finalizer.Run(input, interop, layout, config, world, output, await NativeTools.ResolveOptimizer(optimizer));
+                    Finalizer.Run(input, interop, layout, config, world, output, await NativeTools.ResolveOptimizer(optimizer), world == "bot" ? 512 : 256);
                     break;
                 case ["setup"]:
                     Console.WriteLine(await NativeTools.ResolveOptimizer(""));
@@ -69,6 +76,24 @@ internal static class Program
         layout["applicationStaticDataEnd"] = checked(offset + 32768);
         var text = layout.ToJsonString(new() { WriteIndented = true }) + "\n";
         if (!File.Exists(output) || File.ReadAllText(output) != text) File.WriteAllText(output, text);
+    }
+}
+
+internal static class MemoryPolicy
+{
+    public static int Pages(string world, string source, string seatsText, string memoryText)
+    {
+        if (world is not ("rules" or "ui" or "bot")) throw new InvalidDataException("VeraWorld must be rules, ui or bot.");
+        if (source is not ("map" or "mod")) throw new InvalidDataException("VeraModuleSource must be map or mod.");
+        // Current engine SKIRMISH_MAX_SLOT_COUNT is 120; do not assume an eight-player room.
+        if (!int.TryParse(seatsText, NumberStyles.None, CultureInfo.InvariantCulture, out int seats) || seats is < 0 or > 120)
+            throw new InvalidDataException("VeraModAiSeats must be an integer from 0 to 120.");
+        if (seats != 0 && (source != "mod" || world != "rules"))
+            throw new InvalidDataException("VeraModAiSeats applies only to Mod rules modules.");
+        int limit = world == "bot" ? 32 : source == "mod" ? 32 + seats * 8 : 16;
+        if (!int.TryParse(memoryText, NumberStyles.None, CultureInfo.InvariantCulture, out int memory) || memory < 1 || memory > limit)
+            throw new InvalidDataException($"VeraMemoryMiB must be an integer from 1 to {limit} for this module.");
+        return memory * 16;
     }
 }
 
@@ -522,7 +547,9 @@ internal static class Generator
             (string Name, string Value)[] additions = name switch
             {
                 "Prop" => [("ArtFrame", "235"), ("ArtFrames", "236"), ("ArtSpeed", "237"),
-                           ("ArtLoop", "238"), ("OnMap", "239"), ("SeatHouse", "240")],
+                           ("ArtLoop", "238"), ("OnMap", "239"), ("SeatHouse", "240"),
+                           ("OnBridge", "241"), ("BridgeDeck", "242")],
+                "Command" => [("PlanWaypoint", "28"), ("PlanConnect", "29"), ("PlanCommit", "30")],
                 "ClientEvent" => [("ArtEnded", "9")],
                 "Mission" => [("None", "255")],
                 "NameKind" => [("VeraEffect", "23")],
@@ -804,7 +831,7 @@ internal static class ScalarWasm
 
 internal static class Finalizer
 {
-    public static void Run(string input, string interopFile, string layoutFile, string configFile, string world, string output, string optimizer)
+    public static void Run(string input, string interopFile, string layoutFile, string configFile, string world, string output, string optimizer, int maxPages)
     {
         if (world is not ("rules" or "bot" or "ui")) throw new InvalidDataException("World must be rules, bot or ui.");
         var config = ModConfig.Read(configFile);
@@ -950,7 +977,7 @@ internal static class Finalizer
             ProcessRunner.Require(optimizer, scalarText, "--mvp-features", "--enable-mutable-globals", "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--enable-multivalue", "--enable-bulk-memory", "--enable-bulk-memory-opt", "--vacuum", "-o", validated);
             var checkedText = Path.Combine(scratch, "checked.wat");
             ProcessRunner.Require(optimizer, validated, "--all-features", "--disable-compact-imports", "--emit-text", "--vacuum", "-o", checkedText);
-            ValidateFinal(Wat.Parts(File.ReadAllText(checkedText)).Skip(1).ToList(), abi, host, lifecycle, offset, capacity, world == "bot" ? 512 : 256);
+            ValidateFinal(Wat.Parts(File.ReadAllText(checkedText)).Skip(1).ToList(), abi, host, lifecycle, offset, capacity, maxPages);
             var destination = Path.GetFullPath(output);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             var staging = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";

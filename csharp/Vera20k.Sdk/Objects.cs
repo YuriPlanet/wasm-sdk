@@ -8,6 +8,9 @@ public static class Techno
     /// also check HealthPercent when looking for living combatants.</summary>
     public static bool OnMap(long techno) => Sim.Get(techno, Prop.OnMap) != 0;
 
+    /// <summary>Whether the object stands on a high bridge deck. Low bridges return false.</summary>
+    public static bool OnBridge(long techno) => Sim.Get(techno, Prop.OnBridge) != 0;
+
     public static long Health(long t)
     {
     return Sim.Get(t, Prop.Health);

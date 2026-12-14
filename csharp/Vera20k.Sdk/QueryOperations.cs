@@ -15,17 +15,25 @@ public sealed unsafe partial class Query
     {
         return Sim.Find(this, output, after);
     }
+    /// <summary>Search one page only. Zero with Ok means exhausted; zero with Refused can mean
+    /// an empty incomplete page or a host refusal. Use SearchFirst to distinguish progress
+    /// from failure and continue searches across simulation frames.</summary>
     public long First()
     {
         long[] output = new long[1];
-        long after = 0;
-        do
-        {
-            FindResult page = Page(output, after);
-            if (Sim.LastStatus != Status.Ok) return Refs.None;
-            if (page.Count > 0) return output[0];
-            after = page.Next;
-        } while (after != 0);
+        FindResult page = Page(output);
+        if (Sim.LastStatus != Status.Ok) return Refs.None;
+        if (page.Count > 0) return output[0];
+        if (page.Next != 0) Sim.Check((int)Status.Refused);
         return Refs.None;
+    }
+    /// <summary>Snapshot this query for one-page advances across simulation frames.</summary>
+    public QuerySearch SearchFirst() => new(this);
+
+    internal Query Snapshot()
+    {
+        var copy = new Query(header.Scope) { header = header };
+        copy.clauses.AddRange(clauses);
+        return copy;
     }
 }

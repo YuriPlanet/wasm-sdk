@@ -2,7 +2,8 @@ namespace Vera20k;
 
 public sealed unsafe partial class Order
 {
-    public const int MaxUnits = 64;
+    /// <summary>Engine ABI entries per order; per-frame limits are enforced separately by the host.</summary>
+    public const int MaxUnits = 1024;
     public static Order MoveTo(long[] units, long cell) => Move(cell, units);
     public static Order MoveToObject(long[] units, long target) => new(Command.MoveToObject, target, 0, units);
     public static Order Attack(long[] units, long target) => Attack(target, units);
@@ -17,4 +18,20 @@ public sealed unsafe partial class Order
     /// <summary>Release a ready product from the specified factory queue, not a Category.</summary>
     public static Order TakeProduct(FactoryKind kind) => TakeProduct((long)kind);
     public static Order TakeProduct(long kind) => new(Command.TakeProduct, 0, kind);
+
+    /// <summary>Add a Planning Mode waypoint. The host accepts Move, MoveToObject, Attack,
+    /// AttackMove, Guard (with a target), CaptureBuilding, PlantC4, ForceAttackCell, Enter or Harvest.
+    /// Simulation orders only, for computer houses with their own command source. Ok means queued;
+    /// execution can still raise OrderRefused. Each path holds at most 16 waypoints.</summary>
+    public static Order PlanWaypoint(Command command, long target, params long[] units)
+        => new(Command.PlanWaypoint, target, (long)command, units);
+
+    /// <summary>Connect units to an existing planned cell/object waypoint, joining a path or
+    /// closing a loop of at least three waypoints. Simulation orders only.</summary>
+    public static Order PlanConnect(long waypoint, params long[] units)
+        => new(Command.PlanConnect, waypoint, 0, units);
+
+    /// <summary>Start the computer house's waiting Planning Mode paths. Simulation orders only;
+    /// Client.SendOrder returns Unsupported for all three Planning Mode commands.</summary>
+    public static Order PlanCommit() => new(Command.PlanCommit);
 }
