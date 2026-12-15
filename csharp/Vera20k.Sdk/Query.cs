@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 namespace Vera20k;
 
@@ -31,18 +32,23 @@ public sealed unsafe partial class Query
     public byte[] Encode(long after = 0)
     {
         byte[] bytes = new byte[QueryHeader.ByteSize + clauses.Count * Clause.ByteSize];
-        fixed (byte* pointer = bytes) EncodeInto(pointer, after);
+        EncodeInto(bytes, after);
         return bytes;
     }
 
-    internal int EncodeInto(byte* pointer, long after)
+    internal int EncodeInto(Span<byte> destination, long after)
     {
+        int size = QueryHeader.ByteSize + clauses.Count * Clause.ByteSize;
+        if (destination.Length < size) return 0;
         QueryHeader current = header;
         current.After = after;
         current.ClauseCount = clauses.Count;
-        *(QueryHeader*)pointer = current;
-        for (int i = 0; i < clauses.Count; i++)
-            *(Clause*)(pointer + QueryHeader.ByteSize + i * Clause.ByteSize) = clauses[i];
-        return QueryHeader.ByteSize + clauses.Count * Clause.ByteSize;
+        fixed (byte* pointer = destination)
+        {
+            *(QueryHeader*)pointer = current;
+            for (int i = 0; i < clauses.Count; i++)
+                *(Clause*)(pointer + QueryHeader.ByteSize + i * Clause.ByteSize) = clauses[i];
+        }
+        return size;
     }
 }

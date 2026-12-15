@@ -106,9 +106,10 @@ public static unsafe partial class Client
     public static FindResult Find(Query query, Span<long> output, long after = 0)
     {
         if (!query.CanEncode) { Check((int)Status.Refused); return default; }
-        byte* pointer = stackalloc byte[Query.MaxEncodedSize];
-        int length = query.EncodeInto(pointer, after);
+        Span<byte> buffer = stackalloc byte[Query.MaxEncodedSize];
+        int length = query.EncodeInto(buffer, after);
         FindResult result = default;
+        fixed (byte* pointer = buffer)
         fixed (long* values = output)
             Check(ClientImports.ClientFind((int)pointer, length, (int)values, output.Length, (int)&result));
         return result;
