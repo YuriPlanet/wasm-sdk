@@ -36,6 +36,8 @@ export enum ClientEvent {
   SimEvent = 7,
   /** The building placement ended: `id` its type ID, `value` 1 when a cell was clicked for it, 0 when it was cancelled. */
   PlacementEnded = 8,
+  /** A one-shot picture animation on a node finished (RFC 0001 0.4.0). */
+  ArtEnded = 9,
 }
 
 /** Local action kinds (appendix 5.4) for `client_action`. */

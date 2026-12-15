@@ -132,6 +132,67 @@ for (const dir of projects(examples)) {
   assert.equal(made.generated["src/generated/notify.ts"], null);
   const handWritten = await compile(asc, { files: { "vera.json": JSON.stringify({ vars: [vars] }), "src/index.ts": "", "src/generated/vars.ts": "export const gold = 1;\n" }, sdk: sdkFile });
   assert.match(handWritten.errors[0].message, /hand-written source/);
+
+  // RFC 0.6.3-0.6.7 bindings compile with strictly single-world imports.
+  const simRfc = await compile(asc, {
+    files: {
+      "vera.json": "{}",
+      "src/index.ts": [
+        'import { Action, Cell, Command, CommandIssuer, Every, Find, Global, House, Op, Order, Prop, RefuseReason, RoutineKind, RoutineParams, Techno, budgetLeft, onFrame } from "@vera20k/sdk";',
+        "const UNITS = new StaticArray<Techno>(1);",
+        "onFrame(new Every(15), (): void => {",
+        "  if (budgetLeft() < 10000) return;",
+        "  const sw = Find.superWeapons().ownedBy(House.fromIndex(0)).first();",
+        "  const p = new RoutineParams();",
+        "  p.healthFloor = 350;",
+        "  p.standoffCells = 4;",
+        "  if (sw != 0 && Global.automationAllowed()) {",
+        "    Action.attachRoutine(sw, RoutineKind.Retreat, p);",
+        "    Action.detachRoutine(sw, RoutineKind.Retreat);",
+        "    unchecked(UNITS[0] = sw);",
+        "    House.order(House.fromIndex(0), Order.harvest(UNITS, Cell.at(10, 10)));",
+        "    House.order(House.fromIndex(0), Order.toggleRepair(UNITS));",
+        "    const _c: i32 = <i32>Command.PlanWaypoint + <i32>CommandIssuer.SimModule + <i32>RefuseReason.CannotPlace + Prop.SeatHouse + Prop.OnBridge;",
+        "    if (_c < 0) Find.objects().where(Prop.OnMap, Op.Eq, 1).first();",
+        "  }",
+        "});",
+      ].join("\n"),
+    },
+    sdk: sdkFile,
+  });
+  assert.equal(simRfc.ok, true, JSON.stringify(simRfc.errors));
+  const simImps = WebAssembly.Module.imports(new WebAssembly.Module(simRfc.wasm));
+  assert.ok(simImps.every((i) => i.module === "vera:sim@1.0"), JSON.stringify(simImps));
+  assert.ok(simImps.some((i) => i.name === "budget_left"), JSON.stringify(simImps));
+
+  const clientRfc = await compile(asc, {
+    files: {
+      "vera.json": JSON.stringify({ kind: "ui" }),
+      "src/index.ts": [
+        'import { Cell, Client, ClientEvent, ClientEventRecord, Command, CommandIssuer, Find, GLOBAL_REF, Mission, Op, Order, Prop, RefuseReason, Relation, Techno, onClientEvent, onRender } from "@vera20k/sdk/client";',
+        "const UNITS = new StaticArray<Techno>(1);",
+        "onClientEvent(ClientEvent.ArtEnded, (e: ClientEventRecord): void => { const _n = e.node; if (_n == 0) Client.log(\"done\"); });",
+        "onRender((dt: f32, alpha: f32): void => {",
+        "  if (Client.budgetLeft() < 10000 || !Client.automationAllowed()) return;",
+        '  const cost = Client.rulesGet("MTNK", "Cost");',
+        "  const me = Client.viewer();",
+        "  const unit = Client.findFirst(Find.objects().ownedBy(me).where(Prop.OnMap, Op.Eq, 1));",
+        "  if (unit != 0 && cost.length > 0 && Client.get(unit, Prop.ControlGroup) < 0 && Client.get(GLOBAL_REF, Prop.Frame) > 0) {",
+        "    unchecked(UNITS[0] = unit);",
+        "    Client.order(Order.harvest(UNITS, Cell.at(12, 12)));",
+        "    const _k: i32 = <i32>Command.PlanCommit + <i32>CommandIssuer.Player + <i32>RefuseReason.RateLimited + <i32>Mission.Guard + <i32>Relation.Enemy;",
+        "    if (_k < 0) Client.log(cost);",
+        "  }",
+        "});",
+      ].join("\n"),
+    },
+    sdk: sdkFile,
+  });
+  assert.equal(clientRfc.ok, true, JSON.stringify(clientRfc.errors));
+  const clientImps = WebAssembly.Module.imports(new WebAssembly.Module(clientRfc.wasm));
+  assert.ok(clientImps.every((i) => i.module === "vera:client@1.0"), JSON.stringify(clientImps));
+  assert.ok(clientImps.some((i) => i.name === "client_budget_left"), JSON.stringify(clientImps));
+  assert.ok(clientImps.some((i) => i.name === "client_rules_get"), JSON.stringify(clientImps));
 }
 
 // A compiler run can succeed before the SDK rejects its metadata. A game or

@@ -15,8 +15,8 @@
 
 import * as sys from "../sys";
 import {
-  Status, check, OUT, OUT2, utf8, utf8Len, params, NO_HANDLE, NO_ID, Ref, House, Techno, Cell, Prop,
-  NameKind, Order, ORDER_BUF, ORDER_UNITS, Find, FindPage, lastStatus,
+  Status, check, OUT, OUT2, utf8, utf8Len, params, NO_HANDLE, NO_ID, Ref, GLOBAL_REF, House,
+  Techno, Cell, Prop, NameKind, Order, ORDER_BUF, ORDER_UNITS, Find, FindPage, lastStatus,
 } from "../core";
 import { NodeKind, ClientEvent, ClientActionKind } from "../generated/client_tables";
 import { ClientEventRecord } from "./events";
@@ -62,6 +62,30 @@ export namespace Client {
   /** The latest finished simulation frame (0 in `client_init`). */
   export function frame(): i32 {
     return sys.client_frame();
+  }
+
+  /** Operations remaining in this client frame's budget (RFC 0001 0.6.3), after charging this call's own host cost. */
+  export function budgetLeft(): i32 {
+    return sys.client_budget_left();
+  }
+
+  /**
+   * The raw value of `key` in `section` from the match's merged rules
+   * (`client_rules_get`, RFC 0001 0.6.6), or `""` (`NotFound` when absent,
+   * `Refused` for hidden scenario sections, `Unsupported` in `client_init`).
+   */
+  export function rulesGet(section: string, key: string): string {
+    const sec = utf8(section, 0);
+    const secLen = utf8Len;
+    const k = utf8(key, 1);
+    const kLen = utf8Len;
+    if (check(sys.client_rules_get(sec, secLen, k, kLen, NAME_BUF, NAME_BYTES, OUT2)) != Status.Ok) return "";
+    const len = load<i32>(OUT2);
+    if (len <= 0) return "";
+    if (len <= NAME_BYTES) return String.UTF8.decodeUnsafe(NAME_BUF, <usize>len);
+    const buffer = new ArrayBuffer(len);
+    if (check(sys.client_rules_get(sec, secLen, k, kLen, changetype<usize>(buffer), len, OUT2)) != Status.Ok) return "";
+    return String.UTF8.decode(buffer);
   }
 
   /** A local, display-only number in `lo..hi` inclusive. `lo > hi` disables the module. */
@@ -207,6 +231,12 @@ export namespace Client {
 
   export function isSpectator(): bool {
     const value = get(SETTINGS, Prop.IsSpectator);
+    return lastStatus() == Status.Ok && value != 0;
+  }
+
+  /** Whether this match or room allows player co-pilot automation (`AutomationAllowed`). */
+  export function automationAllowed(): bool {
+    const value = get(GLOBAL_REF, Prop.AutomationAllowed);
     return lastStatus() == Status.Ok && value != 0;
   }
 
