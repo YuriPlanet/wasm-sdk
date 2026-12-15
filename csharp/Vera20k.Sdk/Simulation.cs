@@ -30,7 +30,7 @@ public static unsafe partial class Sim
     public static long Action(ActionKind kind, long target, ActionParams parameters, string text)
     {
         int byteCount = Encoding.UTF8.GetByteCount(text);
-        Span<byte> textBytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> textBytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(text, textBytes);
         fixed (byte* textPointer = textBytes)
         {
@@ -61,10 +61,10 @@ public static unsafe partial class Sim
     public static string RulesGet(string section, string key)
     {
         int sectionByteCount = Encoding.UTF8.GetByteCount(section);
-        Span<byte> sectionBytes = sectionByteCount <= 256 ? stackalloc byte[sectionByteCount] : new byte[sectionByteCount];
+        Span<byte> sectionBytes = sectionByteCount <= 256 ? stackalloc byte[sectionByteCount] : GC.AllocateUninitializedArray<byte>(sectionByteCount);
         Encoding.UTF8.GetBytes(section, sectionBytes);
         int keyByteCount = Encoding.UTF8.GetByteCount(key);
-        Span<byte> keyBytes = keyByteCount <= 256 ? stackalloc byte[keyByteCount] : new byte[keyByteCount];
+        Span<byte> keyBytes = keyByteCount <= 256 ? stackalloc byte[keyByteCount] : GC.AllocateUninitializedArray<byte>(keyByteCount);
         Encoding.UTF8.GetBytes(key, keyBytes);
         Span<byte> output = stackalloc byte[1024];
         int length = 0;
@@ -74,7 +74,7 @@ public static unsafe partial class Sim
             fixed (byte* outputPtr = output) Check(SimImports.RulesGet((int)sectionPtr, sectionBytes.Length, (int)keyPtr, keyBytes.Length, (int)outputPtr, output.Length, (int)&length));
             if (LastStatus == Status.Ok && length > output.Length)
             {
-                output = new byte[length];
+                output = GC.AllocateUninitializedArray<byte>(length);
                 fixed (byte* outputPtr = output) Check(SimImports.RulesGet((int)sectionPtr, sectionBytes.Length, (int)keyPtr, keyBytes.Length, (int)outputPtr, output.Length, (int)&length));
             }
         }
@@ -84,13 +84,13 @@ public static unsafe partial class Sim
     public static Status RulesSet(string section, string key, string value)
     {
         int sCount = Encoding.UTF8.GetByteCount(section);
-        Span<byte> s = sCount <= 256 ? stackalloc byte[sCount] : new byte[sCount];
+        Span<byte> s = sCount <= 256 ? stackalloc byte[sCount] : GC.AllocateUninitializedArray<byte>(sCount);
         Encoding.UTF8.GetBytes(section, s);
         int kCount = Encoding.UTF8.GetByteCount(key);
-        Span<byte> k = kCount <= 256 ? stackalloc byte[kCount] : new byte[kCount];
+        Span<byte> k = kCount <= 256 ? stackalloc byte[kCount] : GC.AllocateUninitializedArray<byte>(kCount);
         Encoding.UTF8.GetBytes(key, k);
         int vCount = Encoding.UTF8.GetByteCount(value);
-        Span<byte> v = vCount <= 512 ? stackalloc byte[vCount] : new byte[vCount];
+        Span<byte> v = vCount <= 512 ? stackalloc byte[vCount] : GC.AllocateUninitializedArray<byte>(vCount);
         Encoding.UTF8.GetBytes(value, v);
         fixed (byte* sp = s)
         fixed (byte* kp = k)
@@ -106,7 +106,7 @@ public static unsafe partial class Sim
     public static int IniRegister(int kind, int section, string name, int handlerKey = 0)
     {
         int byteCount = Encoding.UTF8.GetByteCount(name);
-        Span<byte> bytes = byteCount <= 256 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> bytes = byteCount <= 256 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(name, bytes);
         int id = -1;
         fixed (byte* pointer = bytes) Check(SimImports.IniRegister(kind, section, (int)pointer, bytes.Length, handlerKey, (int)&id));

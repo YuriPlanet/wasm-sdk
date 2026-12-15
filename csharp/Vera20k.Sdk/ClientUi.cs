@@ -11,7 +11,7 @@ public static unsafe partial class Client
     public static Status SetText(long reference, Prop property, string text)
     {
         int byteCount = Encoding.UTF8.GetByteCount(text);
-        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(text, bytes);
         return SetBytes(reference, property, bytes);
     }
@@ -28,7 +28,7 @@ public static unsafe partial class Client
     {
         long node = 0;
         int byteCount = Encoding.UTF8.GetByteCount(name);
-        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(name, bytes);
         fixed (byte* pointer = bytes) Check(ClientImports.ClientNodeFind((int)pointer, bytes.Length, (int)&node));
         return node;
@@ -38,7 +38,7 @@ public static unsafe partial class Client
     public static Status Action(ClientActionKind kind, long target, ActionParams parameters, string text, ReadOnlySpan<byte> extra = default)
     {
         int byteCount = Encoding.UTF8.GetByteCount(text);
-        Span<byte> textBytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> textBytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(text, textBytes);
         fixed (byte* textPointer = textBytes)
         fixed (byte* extraPointer = extra)
@@ -68,14 +68,14 @@ public static unsafe partial class Client
     public static Status SetStatus(string status)
     {
         int byteCount = Encoding.UTF8.GetByteCount(status);
-        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(status, bytes);
         fixed (byte* pointer = bytes) return Check(ClientImports.ClientStatus((int)pointer, bytes.Length));
     }
     public static int StorageRead(string key, Span<byte> output)
     {
         int keyByteCount = Encoding.UTF8.GetByteCount(key);
-        Span<byte> keyBytes = keyByteCount <= 1024 ? stackalloc byte[keyByteCount] : new byte[keyByteCount];
+        Span<byte> keyBytes = keyByteCount <= 1024 ? stackalloc byte[keyByteCount] : GC.AllocateUninitializedArray<byte>(keyByteCount);
         Encoding.UTF8.GetBytes(key, keyBytes);
         int length = 0;
         fixed (byte* keyPtr = keyBytes)
@@ -96,7 +96,7 @@ public static unsafe partial class Client
     public static Status StorageWrite(string key, ReadOnlySpan<byte> data)
     {
         int keyByteCount = Encoding.UTF8.GetByteCount(key);
-        Span<byte> keyBytes = keyByteCount <= 1024 ? stackalloc byte[keyByteCount] : new byte[keyByteCount];
+        Span<byte> keyBytes = keyByteCount <= 1024 ? stackalloc byte[keyByteCount] : GC.AllocateUninitializedArray<byte>(keyByteCount);
         Encoding.UTF8.GetBytes(key, keyBytes);
         fixed (byte* keyPtr = keyBytes)
         fixed (byte* dataPtr = data) return Check(ClientImports.ClientStorageWrite((int)keyPtr, keyBytes.Length, (int)dataPtr, data.Length));
