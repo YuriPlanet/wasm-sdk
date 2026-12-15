@@ -55,7 +55,7 @@ Most examples exist in Rust and in TypeScript and behave the same. Each is one `
 | Kill stars | `rules.wasm` + `ui.wasm`: kills raise a unit's level every two kills, up to 10; the client module draws the level and kill count with status templates | [TypeScript](examples/typescript/kill-stars) · [C#](examples/csharp/kill-stars) |
 | Muster Field | `rules.wasm` + `ui.wasm`: a small auto-battler against one computer house, played with ordinary orders or the client panels | [Rust](examples/rust/muster-field) · [TypeScript](examples/typescript/muster-field) · [C#](examples/csharp/muster-field) |
 | AutoPlay Bot | `Bots/*.wasm` (`vera:sim@1.0`): clean-room, faction-agnostic skirmish AI bot using dynamic `Rules::get` discovery, `budget_left()` throttling, `OrderRefused` recovery, and `AttachRoutine` micro (RFC 0.6.3–0.6.5) | [Rust](examples/rust/autoplay-bot) |
-| AutoPlay Co-pilot | `Copilots/*.wasm` (`vera:client@1.0`): clean-room player co-pilot in the isolated player UI slot with an overlay HUD, `Ctrl+Shift+A` toggle, `client::rules_get` discovery, and respect for player control groups and manual orders (RFC 0.6.3–0.6.7) | [Rust](examples/rust/autoplay-copilot) |
+| AutoPlay Co-pilot | `Copilots/*.wasm` (`vera:client@1.0`): clean-room player co-pilot in the isolated player UI slot with a collapsible in-game Settings UI, persistent preferences, `client::rules_get` discovery, and respect for player control groups and manual orders (RFC 0.6.3–0.6.7) | [Rust](examples/rust/autoplay-copilot) |
 
 ## Rust
 

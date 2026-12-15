@@ -6,7 +6,7 @@ Unlike a bot (`Bots/*.wasm`), a player co-pilot runs locally on the player's own
 
 ## What it does
 
-- **Compact overlay HUD & hotkey:** Adds a small top-left toggle strip (`AutoPlay: ON / OFF / LOCKED`, plus independent `Eco`, `Def`, and `Army` switches) and registers `Ctrl+Shift+A` to toggle the co-pilot on or off. Preferences persist across matches in the co-pilot's isolated `Storage`.
+- **Collapsible in-game Settings UI (no hotkeys required):** Adds a compact top-left bar (`AutoPlay: ON / OFF / LOCKED` + `Settings`). Clicking **Settings** opens a dismissable overlay with four plain-English toggles: **Build Base** (MCV, power, harvesters, auto-repair, and base defenses), **Train Army**, **Fight & Attack** (base defense and attack waves), and **Superweapons**. All settings persist in isolated `Storage`; `Ctrl+Shift+A` remains available as an optional shortcut.
 - **Room-switch aware:** Checks global `AutomationAllowed` every cycle. When a match or online room leaves automation off, the HUD displays `AutoPlay: LOCKED` and issues zero orders.
 - **Hands off manual control (RFC 0.6.4):**
   - Any unit assigned to a player control group (`Prop::ControlGroup >= 0`) is strictly reserved for the player.
@@ -22,4 +22,4 @@ cd examples/rust/autoplay-copilot
 cargo build --release
 ```
 
-Copy `target/wasm32-unknown-unknown/release/autoplay_copilot.wasm` into your `<VERA settings dir>/Copilots/` directory (beside `VERA.INI` and `Bots/`), pick it under **Options → Extensions → Co-pilot**, and enable **Allow automation** in Skirmish Game Options, Options → Gameplay / Extensions, or a consenting Multiplayer room's Game Options.
+Copy `target/wasm32-unknown-unknown/release/autoplay_copilot.wasm` into your `<VERA settings dir>/Copilots/` directory (beside `VERA.INI` and `Bots/`). In builds with the Skirmish Co-pilot menu, pick it directly on the **Skirmish** screen (which also turns on **Allow automation** for offline Skirmish); otherwise pick it under **Options → Extensions → Co-pilot** and enable **Allow automation** in Skirmish Game Options, Options → Gameplay / Extensions, or a consenting Multiplayer room's Game Options.
