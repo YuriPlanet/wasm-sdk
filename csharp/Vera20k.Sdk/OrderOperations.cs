@@ -25,12 +25,12 @@ public sealed unsafe partial class Order
     /// AttackMove, Guard (with a target), CaptureBuilding, PlantC4, ForceAttackCell, Enter or Harvest.
     /// Simulation orders only, for computer houses with their own command source. Ok means queued;
     /// execution can still raise OrderRefused. Each path holds at most 16 waypoints.</summary>
-    public static Order PlanWaypoint(Command command, long target, params long[] units)
+    public static Order PlanWaypoint(Command command, long target, params ReadOnlySpan<long> units)
         => new(Command.PlanWaypoint, target, (long)command, units);
 
     /// <summary>Connect units to an existing planned cell/object waypoint, joining a path or
     /// closing a loop of at least three waypoints. Simulation orders only.</summary>
-    public static Order PlanConnect(long waypoint, params long[] units)
+    public static Order PlanConnect(long waypoint, params ReadOnlySpan<long> units)
         => new(Command.PlanConnect, waypoint, 0, units);
 
     /// <summary>Start the computer house's waiting Planning Mode paths. Simulation orders only;

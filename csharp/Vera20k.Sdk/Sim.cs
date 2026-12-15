@@ -98,7 +98,7 @@ public static unsafe partial class Sim
     {
         if (!query.CanEncode) { Check((int)Status.Refused); return default; }
         Span<byte> buffer = stackalloc byte[Query.MaxEncodedSize];
-        int length = query.EncodeInto(buffer, after);
+        int length = query.Encode(buffer, after);
         FindResult result = default;
         fixed (byte* pointer = buffer)
         fixed (long* values = output)

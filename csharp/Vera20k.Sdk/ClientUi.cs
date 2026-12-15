@@ -56,7 +56,7 @@ public static unsafe partial class Client
         if (order.Units.Length > Order.MaxUnits) return Check((int)Status.Refused);
         int size = order.EncodedSize;
         Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : new byte[size];
-        int length = order.EncodeInto(bytes);
+        int length = order.Encode(bytes);
         if (length == 0) return Check((int)Status.Refused);
         fixed (byte* pointer = bytes) return Check(ClientImports.ClientSendOrder((int)pointer, length));
     }
@@ -72,24 +72,26 @@ public static unsafe partial class Client
         Encoding.UTF8.GetBytes(status, bytes);
         fixed (byte* pointer = bytes) return Check(ClientImports.ClientStatus((int)pointer, bytes.Length));
     }
-    public static byte[] StorageRead(string key)
+    public static int StorageRead(string key, Span<byte> output)
     {
         int keyByteCount = Encoding.UTF8.GetByteCount(key);
         Span<byte> keyBytes = keyByteCount <= 1024 ? stackalloc byte[keyByteCount] : new byte[keyByteCount];
         Encoding.UTF8.GetBytes(key, keyBytes);
-        Span<byte> output = stackalloc byte[1024];
         int length = 0;
         fixed (byte* keyPtr = keyBytes)
-        {
-            fixed (byte* outputPtr = output) Check(ClientImports.ClientStorageRead((int)keyPtr, keyBytes.Length, (int)outputPtr, output.Length, (int)&length));
-            if (LastStatus == Status.Ok && length > output.Length)
-            {
-                output = new byte[length];
-                fixed (byte* outputPtr = output) Check(ClientImports.ClientStorageRead((int)keyPtr, keyBytes.Length, (int)outputPtr, output.Length, (int)&length));
-            }
-        }
-        if (LastStatus != Status.Ok || length < 0 || length > output.Length) return [];
-        return output[..length].ToArray();
+        fixed (byte* outputPtr = output)
+            Check(ClientImports.ClientStorageRead((int)keyPtr, keyBytes.Length, (int)outputPtr, output.Length, (int)&length));
+        return LastStatus == Status.Ok && length >= 0 ? length : 0;
+    }
+    public static byte[] StorageRead(string key)
+    {
+        Span<byte> output = stackalloc byte[1024];
+        int length = StorageRead(key, output);
+        if (LastStatus != Status.Ok || length <= 0) return [];
+        if (length <= output.Length) return output[..length].ToArray();
+        byte[] result = new byte[length];
+        length = StorageRead(key, result);
+        return LastStatus == Status.Ok && length >= 0 && length <= result.Length ? result[..length] : [];
     }
     public static Status StorageWrite(string key, ReadOnlySpan<byte> data)
     {

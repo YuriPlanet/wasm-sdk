@@ -12,14 +12,14 @@ public sealed unsafe partial class Order
     {
         Command = command; Target = target; Value = value; Units = units;
     }
-    public Order(Command command, long target = 0, long value = 0, params long[] units)
-        : this(command, target, value, (ReadOnlyMemory<long>)units) { }
-    public static Order Move(long cell, params long[] units) => new(Command.Move, cell, 0, units);
-    public static Order Attack(long target, params long[] units) => new(Command.Attack, target, 0, units);
-    public static Order Stop(params long[] units) => new(Command.Stop, 0, 0, units);
+    public Order(Command command, long target = 0, long value = 0, params ReadOnlySpan<long> units)
+        : this(command, target, value, units.IsEmpty ? ReadOnlyMemory<long>.Empty : units.ToArray()) { }
+    public static Order Move(long cell, params ReadOnlySpan<long> units) => new(Command.Move, cell, 0, units);
+    public static Order Attack(long target, params ReadOnlySpan<long> units) => new(Command.Attack, target, 0, units);
+    public static Order Stop(params ReadOnlySpan<long> units) => new(Command.Stop, 0, 0, units);
     public static Order QueueProduction(long type) => new(Command.QueueProduction, 0, type);
     internal int EncodedSize => 24 + Units.Length * 8;
-    internal int EncodeInto(Span<byte> destination)
+    public int Encode(Span<byte> destination)
     {
         if (Units.Length > MaxUnits) return 0;
         int size = EncodedSize;
@@ -39,7 +39,7 @@ public sealed unsafe partial class Order
     {
         if (Units.Length > MaxUnits) return [];
         byte[] bytes = new byte[EncodedSize];
-        EncodeInto(bytes);
+        Encode(bytes);
         return bytes;
     }
 }

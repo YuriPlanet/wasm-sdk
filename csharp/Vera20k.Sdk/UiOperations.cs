@@ -134,6 +134,7 @@ public sealed class NotifyName
 }
 public static class Storage
 {
+    public static int Read(string key, Span<byte> output) => Client.StorageRead(key, output);
     public static byte[] Read(string key) => Client.StorageRead(key);
     public static string ReadString(string key) => Encoding.UTF8.GetString(Read(key));
     public static Status Write(string key, ReadOnlySpan<byte> bytes) => bytes.IsEmpty ? Client.Check((int)Status.Refused) : Client.StorageWrite(key, bytes);

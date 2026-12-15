@@ -32,11 +32,11 @@ public sealed unsafe partial class Query
     public byte[] Encode(long after = 0)
     {
         byte[] bytes = new byte[QueryHeader.ByteSize + clauses.Count * Clause.ByteSize];
-        EncodeInto(bytes, after);
+        Encode(bytes, after);
         return bytes;
     }
 
-    internal int EncodeInto(Span<byte> destination, long after)
+    public int Encode(Span<byte> destination, long after = 0)
     {
         int size = QueryHeader.ByteSize + clauses.Count * Clause.ByteSize;
         if (destination.Length < size) return 0;
