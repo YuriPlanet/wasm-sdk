@@ -34,6 +34,8 @@ export enum ActionKind {
   Convert = 1034,
   Push = 1035,
   RaiseEvent = 1042,
+  AttachRoutine = 1043,
+  DetachRoutine = 1044,
   SetFacing = 1045,
   DetachAnim = 1046,
   /** Trigger-only kinds ([`ActionDef::set_var`], [`ActionDef::module`]). */

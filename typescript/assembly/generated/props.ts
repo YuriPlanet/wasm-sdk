@@ -239,4 +239,12 @@ export namespace Prop {
   export const IgnorePrerequisites: Prop = 232;
   export const InstantProduction: Prop = 233;
   export const ProductionQueued: Prop = 234;
+  export const ArtFrame: Prop = 235;
+  export const ArtFrames: Prop = 236;
+  export const ArtSpeed: Prop = 237;
+  export const ArtLoop: Prop = 238;
+  export const OnMap: Prop = 239;
+  export const SeatHouse: Prop = 240;
+  export const OnBridge: Prop = 241;
+  export const BridgeDeck: Prop = 242;
 }

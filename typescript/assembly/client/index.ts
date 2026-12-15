@@ -24,8 +24,9 @@ export { NodeKind, ClientEvent, ClientActionKind } from "../generated/client_tab
 // Shared with the simulation SDK: statuses, references, tables, orders,
 // the search builder (run it with `Client.findPage`) and forwarded records.
 export {
-  Status, lastStatus, NO_HANDLE, NO_ID, Ref, Techno, House, Cell, TypeRef, Waypoint, Prop, NameKind,
-  Op, Category, Command, Order, ORDER_UNITS, Find, FindPage, MAX_CLAUSES, params,
+  Status, lastStatus, NO_HANDLE, NO_ID, Ref, GLOBAL_REF, Techno, House, Cell, TypeRef, Waypoint,
+  Prop, NameKind, Op, Category, Mission, Relation, Command, CommandIssuer, RefuseReason, Order,
+  ORDER_UNITS, Find, FindPage, MAX_CLAUSES, params,
 } from "../core";
 export { EventRecord } from "../records";
 export { Event } from "../generated/events";

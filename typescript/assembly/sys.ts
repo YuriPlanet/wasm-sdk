@@ -1,10 +1,11 @@
 // @ts-nocheck: `tsc` rejects decorators on declared functions; AssemblyScript reads `@external` from them.
 // The raw `vera:sim@1.0` and `vera:client@1.0` imports (RFC 0001 appendix
 // 1.1 and 2.1). Every import returns its status and writes its value
-// through a trailing out pointer; `frame` and `client_frame` alone return
-// their value. AssemblyScript emits an import only when it is called, so a
-// simulation module never imports a client function and the other way
-// round: the engine refuses a module importing the other world's functions.
+// through a trailing out pointer; `frame`, `budget_left`, `client_frame`
+// and `client_budget_left` alone return their value. AssemblyScript emits an
+// import only when it is called, so a simulation module never imports a
+// client function and the other way round: the engine refuses a module
+// importing the other world's functions.
 
 // ------------------------------------------------------------- vera:sim
 
@@ -56,6 +57,8 @@ export declare function send_notify(to: i64, id: i32, ptr: usize, len: i32): i32
 export declare function order(house: i64, ptr: usize, len: i32): i32;
 @external("vera:sim@1.0", "ini_register")
 export declare function ini_register(kind: i32, section: i32, name: usize, len: i32, key: i32, out: usize): i32;
+@external("vera:sim@1.0", "budget_left")
+export declare function budget_left(): i32;
 
 // ---------------------------------------------------------- vera:client
 
@@ -101,6 +104,10 @@ export declare function client_storage_read(key: usize, key_len: i32, out: usize
 export declare function client_storage_write(key: usize, key_len: i32, data: usize, data_len: i32): i32;
 @external("vera:client@1.0", "client_status")
 export declare function client_status(ptr: usize, len: i32): i32;
+@external("vera:client@1.0", "client_budget_left")
+export declare function client_budget_left(): i32;
+@external("vera:client@1.0", "client_rules_get")
+export declare function client_rules_get(sec: usize, sec_len: i32, key: usize, key_len: i32, out: usize, cap: i32, len_out: usize): i32;
 
 // -------------------------------------------------------- Fixed layouts
 // Byte sizes and field offsets (appendix "Fixed layouts"). The SDK reads

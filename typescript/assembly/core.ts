@@ -93,6 +93,9 @@ const KIND_CELL: i64 = (<i64>2) << KIND_SHIFT;
 const KIND_WAYPOINT: i64 = (<i64>3) << KIND_SHIFT;
 const KIND_GLOBAL: i64 = (<i64>4) << KIND_SHIFT;
 
+/** The global rules reference (kind 4, appendix 7.8). */
+export const GLOBAL_REF: Ref = KIND_GLOBAL;
+
 /** Any reference: what `get`, `set` and `find` take. */
 export type Ref = i64;
 /** A unit or building: its creation serial. */
@@ -228,6 +231,11 @@ export namespace Waypoint {
 /** The current frame (15 per game second). */
 export function frame(): i32 {
   return sys.frame();
+}
+
+/** Operations remaining in the running call (RFC 0001 0.6.3), after charging this call's own host cost. */
+export function budgetLeft(): i32 {
+  return sys.budget_left();
 }
 
 /** A number in `lo..hi` inclusive from this module's own random stream. */
@@ -509,6 +517,10 @@ export class Find {
   static types(t: TypeRef): Find {
     return new Find(3).ofType(t);
   }
+  /** Superweapons, by house and type (`ownedBy` narrows to one house). */
+  static superWeapons(): Find {
+    return new Find(8);
+  }
 
   /** Only within `radius` leptons (256 to a cell) of `center`. */
   near(center: Cell, radius: i32): Find {
@@ -533,7 +545,11 @@ export class Find {
     store<i64>(this.ptr, house, Q_OWNER);
     return this;
   }
-  /** Only what `house` sees. */
+  /**
+   * Reads viewpoint properties (`Visible`, `Relation`, `Revealed`,
+   * `Placeable`) for `house`; pair with `.where(Prop.Visible, Op.Eq, 1)` to
+   * hide fogged objects.
+   */
   seenBy(house: House): Find {
     store<i64>(this.ptr, house, Q_VIEWPOINT);
     return this;
@@ -821,6 +837,10 @@ export namespace Global {
   export function ionStormActive(): bool {
     return get(REF, Prop.IonStormActive) != 0;
   }
+  /** Whether the match or room enables player co-pilot automation (`AutomationAllowed`). */
+  export function automationAllowed(): bool {
+    return get(REF, Prop.AutomationAllowed) != 0;
+  }
 }
 
 // ----------------------------------------------------------------- Rules
@@ -888,6 +908,37 @@ export namespace Rules {
 export enum Outcome {
   Win = 0,
   Lose = 1,
+}
+
+/** Engine-side micro routine kind for `Action.attachRoutine` (appendix 8.3, enum 29, RFC 0001 0.6.5). */
+export enum RoutineKind {
+  /** Break off a hurt unit to a rally post or away from the nearest threat. */
+  Retreat = 0,
+  /** Engage, step back while weapon reloads, then re-engage. */
+  Kite = 1,
+  /** Hold a spy or capturer clear of nearby hostiles, then capture the target building. */
+  SpyApproach = 2,
+  /** Rotate an aircraft's attack target across nearby threats to split fire. */
+  AirSplit = 3,
+}
+
+/**
+ * Parameters for `Action.attachRoutine` (RFC 0001 0.6.5). Zero fields select
+ * the engine defaults; `healthFloor = -1` disables the retreat health floor.
+ */
+export class RoutineParams {
+  /** Permille HP floor (`1..=1000`; `0` engine default; `-1` none). */
+  healthFloor: i32 = 0;
+  /** Desired standoff distance in cells (`1..=64`; `0` engine default). */
+  standoffCells: i32 = 0;
+  /** Threat search radius in cells (`1..=64`; `0` engine default). */
+  radiusCells: i64 = 0;
+  /** Step interval in simulation frames (`1..=600`; `0` engine default). */
+  holdFrames: i64 = 0;
+  /** Optional rally or retreat post cell (`NO_HANDLE` for none). */
+  post: Cell = NO_HANDLE;
+  /** Optional target object for `SpyApproach` (`NO_HANDLE` for none). */
+  other: Techno = NO_HANDLE;
 }
 
 const PARAMS: usize = memory.data(sys.ACTION_PARAMS_BYTES, 8);
@@ -1136,6 +1187,41 @@ export namespace Action {
     store<i64>(p, house, sys.AP_HOUSE);
     return run(ActionKind.RaiseEvent, target, p);
   }
+  /**
+   * Attaches an engine-side micro routine to a computer-controlled unit
+   * (`AttachRoutine`, 1043, RFC 0001 0.6.5). Returns `Status.Refused` without
+   * calling the host when any field of `routine` is outside the engine's bounds.
+   */
+  export function attachRoutine(target: Techno, kind: RoutineKind, routine: RoutineParams | null = null): Status {
+    const p = params();
+    store<i32>(p, <i32>kind, sys.AP_ID);
+    if (routine !== null) {
+      if (
+        routine.healthFloor < -1 || routine.healthFloor > 1000 ||
+        routine.standoffCells < 0 || routine.standoffCells > 64 ||
+        routine.radiusCells < 0 || routine.radiusCells > 64 ||
+        routine.holdFrames < 0 || routine.holdFrames > 600
+      ) {
+        return check(Status.Refused);
+      }
+      store<i32>(p, routine.healthFloor, sys.AP_ARG);
+      store<i32>(p, routine.standoffCells, sys.AP_ARG2);
+      store<i64>(p, routine.radiusCells, sys.AP_VALUE);
+      store<i64>(p, routine.holdFrames, sys.AP_VALUE2);
+      store<i64>(p, routine.post, sys.AP_CELL);
+      store<i64>(p, routine.other, sys.AP_OTHER);
+    }
+    return run(ActionKind.AttachRoutine, target, p);
+  }
+  /**
+   * Detaches this module's routine from `target` (`DetachRoutine`, 1044,
+   * RFC 0001 0.6.5): only `kind`, or any kind with `-1`.
+   */
+  export function detachRoutine(target: Techno, kind: i32 = -1): Status {
+    const p = params();
+    store<i32>(p, kind, sys.AP_ID);
+    return run(ActionKind.DetachRoutine, target, p);
+  }
 
   // Stock actions (5.2) taking a string.
   export function declareWinner(country: string): Status { return runText(1, 0, country); }
@@ -1327,6 +1413,32 @@ export enum Command {
   Enter = 25,
   Harvest = 26,
   TakeProduct = 27,
+  /** Planning Mode waypoint (RFC 0001 0.6.2). */
+  PlanWaypoint = 28,
+  PlanConnect = 29,
+  PlanCommit = 30,
+}
+
+/** `OrderRefused` refusal reason (`value2`, appendix 8.3, enum 26). */
+export enum RefuseReason {
+  Other = 0,
+  Gone = 1,
+  IgnoresOrders = 2,
+  IllegalTarget = 3,
+  Prerequisite = 4,
+  CannotAfford = 5,
+  QueueFull = 6,
+  CannotPlace = 7,
+  NotReady = 8,
+  Vetoed = 9,
+  RateLimited = 10,
+}
+
+/** `Commanded` issuer (`id`, appendix 8.3, enum 28, RFC 0001 0.6.4). */
+export enum CommandIssuer {
+  Player = 0,
+  ClientModule = 1,
+  SimModule = 2,
 }
 
 /** Most units one order carries. */
@@ -1384,6 +1496,18 @@ export class Order {
   }
   static sell(buildings: StaticArray<Techno>): Order {
     return new Order(Command.SellBuilding, 0, 0, buildings);
+  }
+  static toggleRepair(buildings: StaticArray<Techno>): Order {
+    return new Order(Command.ToggleRepair, 0, 0, buildings);
+  }
+  static captureBuilding(units: StaticArray<Techno>, building: Techno): Order {
+    return new Order(Command.CaptureBuilding, building, 0, units);
+  }
+  static toggleInfantryDeploy(units: StaticArray<Techno>): Order {
+    return new Order(Command.ToggleInfantryDeploy, 0, 0, units);
+  }
+  static harvest(units: StaticArray<Techno>, cell: Cell): Order {
+    return new Order(Command.Harvest, cell, 0, units);
   }
   static launchSuperWeapon(t: TypeRef, cell: Cell): Order {
     return new Order(Command.LaunchSuperWeapon, cell, t, NO_UNITS);
