@@ -106,7 +106,7 @@ public static class Local
     public static Status RegisterHotkey(string name, string chord)
     {
         int byteCount = Encoding.UTF8.GetByteCount(chord);
-        Span<byte> chordBytes = byteCount <= 256 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> chordBytes = byteCount <= 256 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(chord, chordBytes);
         return Client.Action(ClientActionKind.RegisterHotkey, 0, default, name, chordBytes);
     }
@@ -141,7 +141,7 @@ public static class Storage
     public static Status WriteString(string key, string text)
     {
         int byteCount = Encoding.UTF8.GetByteCount(text);
-        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(text, bytes);
         return Write(key, bytes);
     }

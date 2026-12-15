@@ -58,8 +58,8 @@ public sealed unsafe partial class Trigger
             if (action.Text != null)
                 textSize += Encoding.UTF8.GetByteCount(action.Text);
         }
-        Span<byte> textBytes = textSize <= 1024 ? stackalloc byte[textSize] : new byte[textSize];
-        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : new byte[size];
+        Span<byte> textBytes = textSize <= 1024 ? stackalloc byte[textSize] : GC.AllocateUninitializedArray<byte>(textSize);
+        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : GC.AllocateUninitializedArray<byte>(size);
         long trigger = 0;
         fixed (byte* pointer = bytes)
         fixed (byte* textPointer = textBytes)

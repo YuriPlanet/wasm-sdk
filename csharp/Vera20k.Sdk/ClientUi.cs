@@ -55,7 +55,7 @@ public static unsafe partial class Client
     {
         if (order.Units.Length > Order.MaxUnits) return Check((int)Status.Refused);
         int size = order.EncodedSize;
-        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : new byte[size];
+        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : GC.AllocateUninitializedArray<byte>(size);
         int length = order.Encode(bytes);
         if (length == 0) return Check((int)Status.Refused);
         fixed (byte* pointer = bytes) return Check(ClientImports.ClientSendOrder((int)pointer, length));
@@ -89,7 +89,7 @@ public static unsafe partial class Client
         int length = StorageRead(key, output);
         if (LastStatus != Status.Ok || length <= 0) return [];
         if (length <= output.Length) return output[..length].ToArray();
-        byte[] result = new byte[length];
+        byte[] result = GC.AllocateUninitializedArray<byte>(length);
         length = StorageRead(key, result);
         return LastStatus == Status.Ok && length >= 0 && length <= result.Length ? result[..length] : [];
     }

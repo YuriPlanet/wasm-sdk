@@ -25,7 +25,7 @@ public static unsafe partial class Sim
     public static void Log(string line)
     {
         int byteCount = Encoding.UTF8.GetByteCount(line);
-        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(line, bytes);
         fixed (byte* pointer = bytes) SimImports.Log((int)pointer, bytes.Length);
     }
@@ -37,7 +37,7 @@ public static unsafe partial class Sim
     {
         int id = -1;
         int byteCount = Encoding.UTF8.GetByteCount(name);
-        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
         Encoding.UTF8.GetBytes(name, bytes);
         fixed (byte* pointer = bytes) Check(SimImports.Lookup((int)kind, (int)pointer, bytes.Length, (int)&id));
         return LastStatus == Status.Ok ? id : -1;
@@ -51,7 +51,7 @@ public static unsafe partial class Sim
         if (LastStatus != Status.Ok) return "";
         if (length > bytes.Length)
         {
-            bytes = new byte[length];
+            bytes = GC.AllocateUninitializedArray<byte>(length);
             fixed (byte* pointer = bytes) Check(SimImports.NameOf((int)kind, id, (int)pointer, bytes.Length, (int)&length));
         }
         return LastStatus == Status.Ok && length >= 0 && length <= bytes.Length ? Encoding.UTF8.GetString(bytes[..length]) : "";

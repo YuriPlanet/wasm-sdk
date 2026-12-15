@@ -117,7 +117,7 @@ public static unsafe partial class Sim
     {
         if (order.Units.Length > Vera20k.Order.MaxUnits) return Check((int)Status.Refused);
         int size = order.EncodedSize;
-        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : new byte[size];
+        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : GC.AllocateUninitializedArray<byte>(size);
         int length = order.Encode(bytes);
         if (length == 0) return Check((int)Status.Refused);
         fixed (byte* pointer = bytes) return Check(SimImports.Order(house, (int)pointer, length));

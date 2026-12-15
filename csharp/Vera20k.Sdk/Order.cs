@@ -38,7 +38,7 @@ public sealed unsafe partial class Order
     public byte[] Encode()
     {
         if (Units.Length > MaxUnits) return [];
-        byte[] bytes = new byte[EncodedSize];
+        byte[] bytes = GC.AllocateUninitializedArray<byte>(EncodedSize);
         Encode(bytes);
         return bytes;
     }
