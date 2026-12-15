@@ -46,9 +46,12 @@ use crate::{
 pub mod prelude {
     pub use super::{
         Camera, Client, ClientEvent, ClientEventRecord, ClientVar, Cursor, Hotkey, Local, Node,
-        NodeKind, NodeSlot, NotifyName, Storage, Ui,
+        NodeKind, NodeSlot, NotifyName, Storage, Ui, budget_left, rules_get,
     };
-    pub use crate::{Cell, House, NO_HANDLE, NameKind, Prop, Ref, Status, Techno, TypeRef};
+    pub use crate::{
+        Cell, CommandIssuer, Global, House, NO_HANDLE, NameKind, Prop, Ref, RefuseReason, Status,
+        Techno, TypeRef,
+    };
 }
 
 // --------------------------------------------------------------- References
@@ -114,6 +117,57 @@ impl Default for NodeSlot {
 /// The latest finished simulation frame (0 in `client_init`).
 pub fn frame() -> i32 {
     unsafe { sys::client_frame() }
+}
+
+/// Operations remaining in this client frame's budget (RFC 0001 0.6.3), after
+/// charging this call's own host cost. Clamped to `i32::MAX`.
+pub fn budget_left() -> i32 {
+    unsafe { sys::client_budget_left() }
+}
+
+/// Raw INI value of `[section] key` from the match's merged rules
+/// (`client_rules_get`, RFC 0001 0.6.6), written into `buf`.
+///
+/// Refuses map-placed entity, geometry, script, team, AI-plan, and embedded
+/// pack sections (`Err(Status::Refused)`). Returns `Err(Status::NotFound)`
+/// when the section or key is absent, `Err(Status::Refused)` when `buf` is
+/// too small, and `Err(Status::Unsupported)` in `client_init`.
+pub fn rules_get<'b>(section: &str, key: &str, buf: &'b mut [u8]) -> Result<&'b str> {
+    let mut len = -1;
+    check(unsafe {
+        sys::client_rules_get(
+            section.as_ptr(),
+            section.len() as i32,
+            key.as_ptr(),
+            key.len() as i32,
+            buf.as_mut_ptr(),
+            buf.len() as i32,
+            &mut len,
+        )
+    })?;
+    let bytes = buf.get(..len.max(0) as usize).ok_or(Status::Refused)?;
+    core::str::from_utf8(bytes).map_err(|_| Status::Unsupported)
+}
+
+/// Byte length of `[section] key` from `client_rules_get` (0-capacity probe).
+pub fn rules_get_len(section: &str, key: &str) -> Result<usize> {
+    let mut len = -1;
+    let status = unsafe {
+        sys::client_rules_get(
+            section.as_ptr(),
+            section.len() as i32,
+            key.as_ptr(),
+            key.len() as i32,
+            core::ptr::null_mut(),
+            0,
+            &mut len,
+        )
+    };
+    if len >= 0 {
+        Ok(len as usize)
+    } else {
+        check(status).map(|()| 0)
+    }
 }
 
 /// A local, display-only number in `lo..=hi`. `lo > hi` disables the module.
@@ -822,6 +876,8 @@ pub enum ClientEvent {
     /// The building placement ended: `id` its type ID, `value` 1 when a
     /// cell was clicked for it, 0 when it was cancelled.
     PlacementEnded = 8,
+    /// A one-shot picture animation on a node finished (RFC 0001 0.4.0).
+    ArtEnded = 9,
 }
 
 /// One client event and its payload, borrowed together for this callback.

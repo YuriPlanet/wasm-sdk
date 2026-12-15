@@ -1,0 +1,21 @@
+[package]
+name = "autoplay-bot"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Clean-room Wasm skirmish bot (Bots/autoplay_bot.wasm): dynamic rules discovery, full macro/economy, attack waves, and RFC 0.6.5 micro routines"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+vera20k-sdk = { path = "../../../rust/vera20k-sdk" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
+
+[workspace]
