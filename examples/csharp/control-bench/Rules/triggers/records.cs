@@ -81,7 +81,7 @@ internal static class RecordsModule
         if (FinaleStarted()) {
             return;
         }
-        if ((r.Kind == (int)EventKind.TakeDamage || r.Kind == (int)EventKind.Timer) && r.Subject == Ld(DUMMY) && r.Holder == Ld(DUMMY)) {
+        if (r.Kind is EventKind.TakeDamage or EventKind.Timer && r.Subject == Ld(DUMMY) && r.Holder == Ld(DUMMY)) {
             Mark("triggers.ev-timer-object");
         }
     }

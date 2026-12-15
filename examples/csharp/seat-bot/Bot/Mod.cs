@@ -195,7 +195,7 @@ public sealed class Mod : BotModule
         if (frame - lastDeploy < 60 || !Owned(Type(Mcv), out long mcv) || mcv == Refs.None) return;
         // Ok 只是成功入队，实际命令下一帧执行；不能立即假定建造厂已经出现。
         lastDeploy = frame;
-        House.Order(house, Order.DeployMcv([mcv]));
+        House.Order(house, Order.DeployMcv(new[] { mcv }));
     }
 
     private void Build(long home)
@@ -288,7 +288,7 @@ public sealed class Mod : BotModule
 
     private void Rally(long factory, long home, ref long previous)
     {
-        if (previous != factory && House.Order(house, Order.SetRally([factory], home)) == Status.Ok)
+        if (previous != factory && House.Order(house, Order.SetRally(new[] { factory }, home)) == Status.Ok)
             previous = factory;
     }
 

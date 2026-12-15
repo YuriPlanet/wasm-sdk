@@ -54,7 +54,7 @@ public sealed class Mod : ClientModule
                 Client.Log("ui-reinforcements: the message was refused");
             }
             }
-            if (record.Kind == (int)ClientEvent.Notify)
+            if (record.Kind is ClientEvent.Notify)
             {
             var e = record;
             if (REINFORCED.Is(e)) {
