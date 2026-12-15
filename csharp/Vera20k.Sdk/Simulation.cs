@@ -29,7 +29,9 @@ public static unsafe partial class Sim
     /// <summary>Pins the UTF-8 text for the duration of the host call.</summary>
     public static long Action(ActionKind kind, long target, ActionParams parameters, string text)
     {
-        byte[] textBytes = Encoding.UTF8.GetBytes(text);
+        int byteCount = Encoding.UTF8.GetByteCount(text);
+        Span<byte> textBytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(text, textBytes);
         fixed (byte* textPointer = textBytes)
         {
             parameters.Text = (int)textPointer;
@@ -58,9 +60,13 @@ public static unsafe partial class Sim
 
     public static string RulesGet(string section, string key)
     {
-        byte[] sectionBytes = Encoding.UTF8.GetBytes(section);
-        byte[] keyBytes = Encoding.UTF8.GetBytes(key);
-        byte[] output = new byte[1024];
+        int sectionByteCount = Encoding.UTF8.GetByteCount(section);
+        Span<byte> sectionBytes = sectionByteCount <= 256 ? stackalloc byte[sectionByteCount] : new byte[sectionByteCount];
+        Encoding.UTF8.GetBytes(section, sectionBytes);
+        int keyByteCount = Encoding.UTF8.GetByteCount(key);
+        Span<byte> keyBytes = keyByteCount <= 256 ? stackalloc byte[keyByteCount] : new byte[keyByteCount];
+        Encoding.UTF8.GetBytes(key, keyBytes);
+        Span<byte> output = stackalloc byte[1024];
         int length = 0;
         fixed (byte* sectionPtr = sectionBytes)
         fixed (byte* keyPtr = keyBytes)
@@ -72,21 +78,24 @@ public static unsafe partial class Sim
                 fixed (byte* outputPtr = output) Check(SimImports.RulesGet((int)sectionPtr, sectionBytes.Length, (int)keyPtr, keyBytes.Length, (int)outputPtr, output.Length, (int)&length));
             }
         }
-        return LastStatus == Status.Ok && length >= 0 && length <= output.Length ? Encoding.UTF8.GetString(output, 0, length) : "";
+        return LastStatus == Status.Ok && length >= 0 && length <= output.Length ? Encoding.UTF8.GetString(output[..length]) : "";
     }
 
     public static Status RulesSet(string section, string key, string value)
     {
-        byte[] s = Encoding.UTF8.GetBytes(section);
-        byte[] k = Encoding.UTF8.GetBytes(key);
-        byte[] v = Encoding.UTF8.GetBytes(value);
+        int sCount = Encoding.UTF8.GetByteCount(section);
+        Span<byte> s = sCount <= 256 ? stackalloc byte[sCount] : new byte[sCount];
+        Encoding.UTF8.GetBytes(section, s);
+        int kCount = Encoding.UTF8.GetByteCount(key);
+        Span<byte> k = kCount <= 256 ? stackalloc byte[kCount] : new byte[kCount];
+        Encoding.UTF8.GetBytes(key, k);
+        int vCount = Encoding.UTF8.GetByteCount(value);
+        Span<byte> v = vCount <= 512 ? stackalloc byte[vCount] : new byte[vCount];
+        Encoding.UTF8.GetBytes(value, v);
         fixed (byte* sp = s)
         fixed (byte* kp = k)
         fixed (byte* vp = v) return Check(SimImports.RulesSet((int)sp, s.Length, (int)kp, k.Length, (int)vp, v.Length));
     }
-
-    public static Status SendNotify(long to, int id, byte[] data)
-        => SendNotify(to, id, (ReadOnlySpan<byte>)data);
 
     public static Status SendNotify(long to, int id, ReadOnlySpan<byte> data)
     {
@@ -96,7 +105,9 @@ public static unsafe partial class Sim
 
     public static int IniRegister(int kind, int section, string name, int handlerKey = 0)
     {
-        byte[] bytes = Encoding.UTF8.GetBytes(name);
+        int byteCount = Encoding.UTF8.GetByteCount(name);
+        Span<byte> bytes = byteCount <= 256 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(name, bytes);
         int id = -1;
         fixed (byte* pointer = bytes) Check(SimImports.IniRegister(kind, section, (int)pointer, bytes.Length, handlerKey, (int)&id));
         return LastStatus == Status.Ok ? id : -1;
@@ -104,9 +115,12 @@ public static unsafe partial class Sim
 
     public static Status Order(long house, Order order)
     {
-        byte[] bytes = order.Encode();
-        if (bytes.Length == 0) return Check((int)Status.Refused);
-        fixed (byte* pointer = bytes) return Check(SimImports.Order(house, (int)pointer, bytes.Length));
+        if (order.Units.Length > Vera20k.Order.MaxUnits) return Check((int)Status.Refused);
+        int size = order.EncodedSize;
+        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : new byte[size];
+        int length = order.EncodeInto(bytes);
+        if (length == 0) return Check((int)Status.Refused);
+        fixed (byte* pointer = bytes) return Check(SimImports.Order(house, (int)pointer, length));
     }
 }
 

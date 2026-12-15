@@ -4,16 +4,19 @@ namespace Vera20k;
 
 public static unsafe partial class Client
 {
-    public static Status SetBytes(long reference, Prop property, byte[] bytes)
-        => SetBytes(reference, property, (ReadOnlySpan<byte>)bytes);
-
     public static Status SetBytes(long reference, Prop property, ReadOnlySpan<byte> bytes)
     {
         fixed (byte* pointer = bytes) return Check(ClientImports.ClientSetBytes(reference, (int)property, (int)pointer, bytes.Length));
     }
-    public static Status SetText(long reference, Prop property, string text) => SetBytes(reference, property, Encoding.UTF8.GetBytes(text));
+    public static Status SetText(long reference, Prop property, string text)
+    {
+        int byteCount = Encoding.UTF8.GetByteCount(text);
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(text, bytes);
+        return SetBytes(reference, property, bytes);
+    }
 
-    public static long CreateNode(NodeKind kind, long parent = 0, params PropValue[] properties)
+    public static long CreateNode(NodeKind kind, long parent = 0, params ReadOnlySpan<PropValue> properties)
     {
         long node = 0;
         fixed (PropValue* pointer = properties)
@@ -24,7 +27,9 @@ public static unsafe partial class Client
     public static long FindNode(string name)
     {
         long node = 0;
-        byte[] bytes = Encoding.UTF8.GetBytes(name);
+        int byteCount = Encoding.UTF8.GetByteCount(name);
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(name, bytes);
         fixed (byte* pointer = bytes) Check(ClientImports.ClientNodeFind((int)pointer, bytes.Length, (int)&node));
         return node;
     }
@@ -32,7 +37,9 @@ public static unsafe partial class Client
     /// <summary>Pins the UTF-8 text and extra bytes for the duration of the host call.</summary>
     public static Status Action(ClientActionKind kind, long target, ActionParams parameters, string text, ReadOnlySpan<byte> extra = default)
     {
-        byte[] textBytes = Encoding.UTF8.GetBytes(text);
+        int byteCount = Encoding.UTF8.GetByteCount(text);
+        Span<byte> textBytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(text, textBytes);
         fixed (byte* textPointer = textBytes)
         fixed (byte* extraPointer = extra)
         {
@@ -46,13 +53,13 @@ public static unsafe partial class Client
 
     public static Status SendOrder(Order order)
     {
-        byte[] bytes = order.Encode();
-        if (bytes.Length == 0) return Check((int)Status.Refused);
-        fixed (byte* pointer = bytes) return Check(ClientImports.ClientSendOrder((int)pointer, bytes.Length));
+        if (order.Units.Length > Order.MaxUnits) return Check((int)Status.Refused);
+        int size = order.EncodedSize;
+        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : new byte[size];
+        int length = order.EncodeInto(bytes);
+        if (length == 0) return Check((int)Status.Refused);
+        fixed (byte* pointer = bytes) return Check(ClientImports.ClientSendOrder((int)pointer, length));
     }
-    public static Status SendMessage(byte[] bytes)
-        => SendMessage((ReadOnlySpan<byte>)bytes);
-
     public static Status SendMessage(ReadOnlySpan<byte> bytes)
     {
         fixed (byte* pointer = bytes)
@@ -60,13 +67,17 @@ public static unsafe partial class Client
     }
     public static Status SetStatus(string status)
     {
-        byte[] bytes = Encoding.UTF8.GetBytes(status);
+        int byteCount = Encoding.UTF8.GetByteCount(status);
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(status, bytes);
         fixed (byte* pointer = bytes) return Check(ClientImports.ClientStatus((int)pointer, bytes.Length));
     }
     public static byte[] StorageRead(string key)
     {
-        byte[] keyBytes = Encoding.UTF8.GetBytes(key);
-        byte[] output = new byte[1024];
+        int keyByteCount = Encoding.UTF8.GetByteCount(key);
+        Span<byte> keyBytes = keyByteCount <= 1024 ? stackalloc byte[keyByteCount] : new byte[keyByteCount];
+        Encoding.UTF8.GetBytes(key, keyBytes);
+        Span<byte> output = stackalloc byte[1024];
         int length = 0;
         fixed (byte* keyPtr = keyBytes)
         {
@@ -77,17 +88,14 @@ public static unsafe partial class Client
                 fixed (byte* outputPtr = output) Check(ClientImports.ClientStorageRead((int)keyPtr, keyBytes.Length, (int)outputPtr, output.Length, (int)&length));
             }
         }
-        if (LastStatus != Status.Ok || length < 0 || length > output.Length) return new byte[0];
-        byte[] data = new byte[length];
-        for (int i = 0; i < length; i++) data[i] = output[i];
-        return data;
+        if (LastStatus != Status.Ok || length < 0 || length > output.Length) return [];
+        return output[..length].ToArray();
     }
-    public static Status StorageWrite(string key, byte[] data)
-        => StorageWrite(key, (ReadOnlySpan<byte>)data);
-
     public static Status StorageWrite(string key, ReadOnlySpan<byte> data)
     {
-        byte[] keyBytes = Encoding.UTF8.GetBytes(key);
+        int keyByteCount = Encoding.UTF8.GetByteCount(key);
+        Span<byte> keyBytes = keyByteCount <= 1024 ? stackalloc byte[keyByteCount] : new byte[keyByteCount];
+        Encoding.UTF8.GetBytes(key, keyBytes);
         fixed (byte* keyPtr = keyBytes)
         fixed (byte* dataPtr = data) return Check(ClientImports.ClientStorageWrite((int)keyPtr, keyBytes.Length, (int)dataPtr, data.Length));
     }

@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 namespace Vera20k;
 
 /// <summary>Typed simulation actions. Text and binary parameters are owned by the SDK.</summary>

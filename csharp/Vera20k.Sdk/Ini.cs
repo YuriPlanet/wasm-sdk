@@ -66,7 +66,7 @@ public static class Ini
         Sim.Check((int)Status.NotFound);
         return otherwise;
     }
-    public static int Ints(string text, long[] output, long otherwise = 0)
+    public static int Ints(string text, Span<long> output, long otherwise = 0)
     {
         List<string> parts = Split(text);
         int mask = 0;

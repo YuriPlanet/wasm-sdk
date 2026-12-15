@@ -97,13 +97,19 @@ public static class Local
     public static Status PlaySound(int id, long cell) => Client.Action(ClientActionKind.PlaySound, cell, new ActionParams { Id = id });
     public static Status PlaySpeech(string name) => Client.Action(ClientActionKind.PlaySpeech, 0, default, name);
     public static Status HomeCamera() => Client.Action(ClientActionKind.HomeCamera);
-    public static Status Select(long[] units, bool append)
+    public static Status Select(ReadOnlySpan<long> units, bool append)
     {
-        return Client.Action(ClientActionKind.Select, 0, new ActionParams { Value = append ? 1 : 0 }, "", MemoryMarshal.AsBytes(units.AsSpan()));
+        return Client.Action(ClientActionKind.Select, 0, new ActionParams { Value = append ? 1 : 0 }, "", MemoryMarshal.AsBytes(units));
     }
     public static Status Flash(long target, long frames) => Client.Action(ClientActionKind.FlashObject, target, new ActionParams { Value = frames });
     public static Status ShowMessage(string text, long color) => Client.Action(ClientActionKind.ShowMessage, 0, new ActionParams { Value = color }, text);
-    public static Status RegisterHotkey(string name, string chord) => Client.Action(ClientActionKind.RegisterHotkey, 0, default, name, Encoding.UTF8.GetBytes(chord));
+    public static Status RegisterHotkey(string name, string chord)
+    {
+        int byteCount = Encoding.UTF8.GetByteCount(chord);
+        Span<byte> chordBytes = byteCount <= 256 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(chord, chordBytes);
+        return Client.Action(ClientActionKind.RegisterHotkey, 0, default, name, chordBytes);
+    }
     public static Status BeginPlacement(int kind) => Client.Action(ClientActionKind.BeginPlacement, 0, new ActionParams { Id = kind });
 }
 public static class Hotkey
@@ -131,7 +137,13 @@ public static class Storage
     public static byte[] Read(string key) => Client.StorageRead(key);
     public static string ReadString(string key) => Encoding.UTF8.GetString(Read(key));
     public static Status Write(string key, ReadOnlySpan<byte> bytes) => bytes.IsEmpty ? Client.Check((int)Status.Refused) : Client.StorageWrite(key, bytes);
-    public static Status WriteString(string key, string text) => Write(key, Encoding.UTF8.GetBytes(text));
+    public static Status WriteString(string key, string text)
+    {
+        int byteCount = Encoding.UTF8.GetByteCount(text);
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : new byte[byteCount];
+        Encoding.UTF8.GetBytes(text, bytes);
+        return Write(key, bytes);
+    }
     public static Status Remove(string key) => Client.StorageWrite(key, ReadOnlySpan<byte>.Empty);
 }
 public static class StatusTemplates
@@ -148,7 +160,7 @@ public static partial class Client
     /// from failure and continue searches across render callbacks.</summary>
     public static long FindFirst(Query query)
     {
-        long[] output = new long[1];
+        Span<long> output = stackalloc long[1];
         FindResult result = Find(query, output);
         if (LastStatus != Status.Ok) return 0;
         if (result.Count > 0) return output[0];
@@ -157,5 +169,5 @@ public static partial class Client
     }
     /// <summary>Snapshot a query for one-page advances across render callbacks.</summary>
     public static ClientQuerySearch SearchFirst(Query query) => new(query);
-    public static FindResult FindPage(Query query, long[] output, long after = 0) => Find(query, output, after);
+    public static FindResult FindPage(Query query, Span<long> output, long after = 0) => Find(query, output, after);
 }

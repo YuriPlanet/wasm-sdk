@@ -131,9 +131,6 @@ public static unsafe partial class Decision
         return true;
     }
 
-    public static bool Write(ref DecideRecord record, int offset, byte[] bytes)
-        => Write(ref record, offset, (ReadOnlySpan<byte>)bytes);
-
     public static bool Write(ref DecideRecord record, int offset, ReadOnlySpan<byte> bytes)
     {
         if (record.Area == 0 || offset < 0 || offset > record.AreaCapacity || bytes.Length > record.AreaCapacity - offset)

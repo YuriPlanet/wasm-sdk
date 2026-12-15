@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 namespace Vera20k;
@@ -57,8 +58,8 @@ public sealed unsafe partial class Trigger
             if (action.Text != null)
                 textSize += Encoding.UTF8.GetByteCount(action.Text);
         }
-        byte[] textBytes = new byte[textSize];
-        byte[] bytes = new byte[size];
+        Span<byte> textBytes = textSize <= 1024 ? stackalloc byte[textSize] : new byte[textSize];
+        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : new byte[size];
         long trigger = 0;
         fixed (byte* pointer = bytes)
         fixed (byte* textPointer = textBytes)
@@ -85,7 +86,7 @@ public sealed unsafe partial class Trigger
                 string? text = actions[i].Text;
                 if (text != null)
                 {
-                    int length = Encoding.UTF8.GetBytes(text, 0, text.Length, textBytes, textOffset);
+                    int length = Encoding.UTF8.GetBytes(text, textBytes[textOffset..]);
                     definition.Params.Text = length == 0 ? 0 : (int)(textPointer + textOffset);
                     definition.Params.TextLength = length;
                     textOffset += length;

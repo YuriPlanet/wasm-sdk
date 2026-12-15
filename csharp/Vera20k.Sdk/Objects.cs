@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 namespace Vera20k;
 
 public static class Techno
