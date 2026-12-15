@@ -9,7 +9,7 @@ public sealed class NodeProperties
     private readonly List<PropValue> properties = new();
     internal PropValue[] Values => properties.ToArray();
     internal bool Refused => properties.Count > 16;
-    public NodeProperties With(Prop prop, long value) { properties.Add(new PropValue { Prop = (int)prop, Value = value }); return this; }
+    public NodeProperties With(Prop prop, long value) { properties.Add(new PropValue { Prop = prop, Value = value }); return this; }
     public NodeProperties At(int x, int y) => With(Prop.X, x).With(Prop.Y, y);
     public NodeProperties Size(int width, int height) => With(Prop.Width, width).With(Prop.Height, height);
 }
@@ -130,7 +130,7 @@ public sealed class NotifyName
     public NotifyName(string name) { Name = name; }
     public string Name { get; }
     public int Id { get { if (id == -1) id = Client.Lookup(NameKind.Notify, Name); return id; } }
-    public bool Is(ClientEventRecord record) => record.Kind == (int)ClientEvent.Notify && Id != -1 && Id == record.Id;
+    public bool Is(ClientEventRecord record) => record.Kind == ClientEvent.Notify && Id != -1 && Id == record.Id;
 }
 public static class Storage
 {

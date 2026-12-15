@@ -9,7 +9,7 @@ public sealed class TriggerEvent
     public readonly List<Clause> Clauses = new();
     public TriggerEvent(EventKind kind, int id = -1, long value = 0, Op op = Op.Eq, int interval = 0)
     {
-        Definition = new EventDef { Kind = (int)kind, Id = id, Value = value, Op = (int)op, Interval = interval };
+        Definition = new EventDef { Kind = kind, Id = id, Value = value, Op = op, Interval = interval };
     }
     public TriggerEvent Where(Prop property, Op op, long value, FilterSubject subject = FilterSubject.Subject)
     {
@@ -20,7 +20,7 @@ public sealed class TriggerEvent
 
 public sealed unsafe partial class Trigger
 {
-    private TriggerHeader header = new() { Repeat = (int)TagRepeat.Repeating, Difficulty = 7, DecideKey = -1 };
+    private TriggerHeader header = new() { Repeat = TagRepeat.Repeating, Difficulty = 7, DecideKey = -1 };
     private readonly List<TriggerEvent> events = new();
     private readonly List<(ActionDef Definition, string? Text)> actions = new();
     private readonly List<long> bindings = new();
@@ -29,17 +29,17 @@ public sealed unsafe partial class Trigger
     public Trigger And(TriggerEvent definition) { events.Add(definition); return this; }
     public Trigger Bind(long reference) { bindings.Add(reference); return this; }
     public Trigger ForHouse(long house) { header.House = house; return this; }
-    public Trigger Repeat(TagRepeat mode) => Repeat((int)mode);
-    public Trigger Repeat(int mode) { header.Repeat = mode; return this; }
+    public Trigger Repeat(TagRepeat mode) { header.Repeat = mode; return this; }
+    public Trigger Repeat(int mode) => Repeat((TagRepeat)mode);
     public Trigger Flags(int flags) { header.Flags = flags; return this; }
     public Trigger Do(ActionKind kind, Target target, ActionParams parameters = default)
     {
-        actions.Add((new ActionDef { Kind = (int)kind, Target = (int)target, Params = parameters }, null));
+        actions.Add((new ActionDef { Kind = kind, Target = (int)target, Params = parameters }, null));
         return this;
     }
     public Trigger Do(ActionKind kind, Target target, ActionParams parameters, string text)
     {
-        actions.Add((new ActionDef { Kind = (int)kind, Target = (int)target, Params = parameters }, text));
+        actions.Add((new ActionDef { Kind = kind, Target = (int)target, Params = parameters }, text));
         return this;
     }
 

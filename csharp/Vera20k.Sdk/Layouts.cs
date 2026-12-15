@@ -37,8 +37,8 @@ public struct Clause
 public struct QueryHeader
 {
     public const int ByteSize = 64;
-    [FieldOffset(0)] public int Scope;
-    [FieldOffset(4)] public int Area;
+    [FieldOffset(0)] public QueryScope Scope;
+    [FieldOffset(4)] public QueryArea Area;
     [FieldOffset(8)] public long Cell;
     [FieldOffset(16)] public int Radius;
     [FieldOffset(20)] public int Height;
@@ -64,7 +64,7 @@ public struct TriggerHeader
 {
     public const int ByteSize = 32;
     [FieldOffset(0)] public long House;
-    [FieldOffset(8)] public int Repeat;
+    [FieldOffset(8)] public TagRepeat Repeat;
     [FieldOffset(12)] public int Difficulty;
     [FieldOffset(16)] public int Flags;
     [FieldOffset(20)] public int DecideKey;
@@ -76,8 +76,8 @@ public struct TriggerHeader
 public struct EventDef
 {
     public const int ByteSize = 32;
-    [FieldOffset(0)] public int Kind;
-    [FieldOffset(4)] public int Op;
+    [FieldOffset(0)] public EventKind Kind;
+    [FieldOffset(4)] public Op Op;
     [FieldOffset(8)] public int Interval;
     [FieldOffset(12)] public int Id;
     [FieldOffset(16)] public long Value;
@@ -89,7 +89,7 @@ public struct EventDef
 public struct ActionDef
 {
     public const int ByteSize = 80;
-    [FieldOffset(0)] public int Kind;
+    [FieldOffset(0)] public ActionKind Kind;
     [FieldOffset(4)] public int Target;
     [FieldOffset(8)] public ActionParams Params;
 }
@@ -99,7 +99,7 @@ public partial struct EventRecord
 {
     public const int ByteSize = 120;
     [FieldOffset(0)] public int Key;
-    [FieldOffset(4)] public int Kind;
+    [FieldOffset(4)] public EventKind Kind;
     [FieldOffset(8)] public long Trigger;
     [FieldOffset(16)] public long Holder;
     [FieldOffset(24)] public long Subject;
@@ -138,7 +138,7 @@ public struct DecideRecord
 public struct ClientEventRecord
 {
     public const int ByteSize = 32;
-    [FieldOffset(0)] public int Kind;
+    [FieldOffset(0)] public ClientEvent Kind;
     [FieldOffset(4)] public int Source;
     [FieldOffset(8)] public long Reference;
     [FieldOffset(16)] public int Id;
@@ -161,7 +161,7 @@ public struct ClientEventRecord
     public readonly bool TryGetSimulationEvent(out EventRecord record)
     {
         ReadOnlySpan<byte> payload = Payload;
-        if (Kind != (int)ClientEvent.SimEvent || payload.Length != EventRecord.ByteSize)
+        if (Kind != ClientEvent.SimEvent || payload.Length != EventRecord.ByteSize)
         {
             record = default;
             return false;
@@ -176,7 +176,7 @@ public struct ClientEventRecord
 public struct PropValue
 {
     public const int ByteSize = 16;
-    [FieldOffset(0)] public int Prop;
+    [FieldOffset(0)] public Prop Prop;
     [FieldOffset(4)] public int Reserved;
     [FieldOffset(8)] public long Value;
 }

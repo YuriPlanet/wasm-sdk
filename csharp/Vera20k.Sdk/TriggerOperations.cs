@@ -14,7 +14,7 @@ public sealed unsafe partial class Trigger
     private Trigger Poll(int id, Op op, long value, int interval)
     {
         Latest.Definition.Id = id;
-        Latest.Definition.Op = (int)op;
+        Latest.Definition.Op = op;
         Latest.Definition.Value = value;
         Latest.Definition.Interval = interval;
         return this;
