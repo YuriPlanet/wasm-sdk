@@ -13,7 +13,7 @@
   <ItemGroup Condition="'$(VeraDesktopMSBuild)' == 'true'">
     <!-- Keep IntelliSense on the guest API surface, not the desktop framework. -->
     <SupportedPlatform Include="netwasm" />
-    <PackageReference Include="NetWasm.Ref;NetWasm.App.Ref" Version="[$(VeraNetWasmVersion)]" ExcludeAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="NetWasm.Ref;NetWasm.App.Ref" Version="[0.17.0]" ExcludeAssets="all" GeneratePathProperty="true" />
     <Reference Include="$(PkgNetWasm_Ref)/ref/net10.0-netwasm/NetWasm.CoreLib.dll" Private="false" Condition="'$(PkgNetWasm_Ref)' != ''" />
     <Reference Include="$(PkgNetWasm_App_Ref)/ref/net10.0-netwasm/*.dll" Private="false" Condition="'$(PkgNetWasm_App_Ref)' != ''" />
     <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">

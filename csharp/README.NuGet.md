@@ -6,7 +6,7 @@ Install `Vera20k.Templates` with `dotnet new install Vera20k.Templates`, then ru
 
 Put common names, message types, payload codecs and pure helpers in Shared. The library is compiled into both modules; it does not share runtime state or produce a separate Wasm module. Keep the names in `Shared/ModNames.cs` aligned with declarations in `vera.json`.
 
-Use .NET SDK 10 or newer and install the .NET 10 runtime for the file-based build tooling. The first build obtains NetWasm packages from NuGet and downloads a checksum-verified Binaryen tool, unless you supply `wasm-opt` via `VERA_WASM_OPT`.
+Use .NET SDK 10 or newer and install the .NET 10 runtime for the file-based build tooling. Projects explicitly use C# 14. Each generated Mod or Bot includes a `global.json` that pins NetWasm.Sdk for CLI builds and Visual Studio guest references; update that file to change the NetWasm version. It does not pin the .NET SDK. The first build obtains NetWasm packages from NuGet and downloads a checksum-verified Binaryen tool, unless you supply `wasm-opt` via `VERA_WASM_OPT`.
 
 For an independent computer-seat bot (engine RFC 0.5.0), run `dotnet new vera-bot -o MyBot` and `dotnet build MyBot/Bot.slnx -c Release`. The template provides an empty `BotModule` skeleton with `<VeraWorld>bot</VeraWorld>` and produces only `MyBot/build/bot.wasm`; no strategy or sample behavior is included. Use `Globals.SeatHouse()` for the assigned house; bot builds omit `on_rules` and reject variable declarations. Copy the module into the engine settings folder's `Bots` directory and select it for a Skirmish computer seat.
 

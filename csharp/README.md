@@ -4,9 +4,17 @@ C# modules compile ahead of time with NetWasm.Sdk 0.17.0. The Mod template creat
 
 ## Requirements
 
-- .NET SDK 10 or newer, with the .NET 10 runtime available for the file-based build tools.
+- .NET SDK 10 or newer, with the .NET 10 runtime available for the file-based build tools. SDK and module projects explicitly use C# 14.
 - Access to NuGet for NetWasm.Sdk and its runtime packages.
 - Binaryen 132. The first build downloads it into the local application-data cache and verifies its release checksum. Set `VERA_WASM_OPT` or the MSBuild property `VeraWasmOpt` to use an existing compatible `wasm-opt` executable.
+
+The repository's `global.json` pins NetWasm.Sdk for the SDK, examples and test
+fixtures. It intentionally has no `sdk` section, so it does not restrict which
+.NET SDK is selected. To upgrade NetWasm, change `msbuild-sdks.NetWasm.Sdk` in
+that file. The template package ships the same file into each generated Mod or
+Bot root; its CLI SDK imports and Visual Studio guest-reference packages use
+that project's pin. Keep `global.json` with the generated projects when copying
+them or building outside this repository.
 
 ## Create a Mod
 
