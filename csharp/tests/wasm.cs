@@ -65,7 +65,7 @@ internal sealed class WasmModule : IDisposable
     {
         // .NET 9+ Windows apphost 的 CET shadow stack 与信号式 trap 恢复不兼容。
         // 改用运行时显式边界检查；仍然执行实际 Wasm 并捕获真正的 TrapException。
-        using var config = new Config().WithSignalsBasedTraps(false);
+        using var config = new Config().WithSignalsBasedTraps(false).WithRelaxedSIMD(false, true).WithSIMD(false);
         return new Engine(config);
     }
     public Module Module { get; }
@@ -233,6 +233,31 @@ internal static class ModuleSmokeTests
             {
                 host.Call("vera_init"); host.Call("on_rules"); host.Call("on_scenario_start"); host.Call("on_frame");
                 Check.Sequence(new[] { "rules hook", "rules properties ok" }, logs);
+                string[] literals = Enumerable.Range(8, 9).Select(length => "abcdefghijklmnop"[..length]).ToArray();
+                string[] comparisons = ["", "abcdefg", "abcdefghijklmnopq", "abcdefghXjklmnop", "xbcdefghijklmnop", "abcdefghijklmnoX", "\u4e2d\u6587\u6d4b\u8bd5abcdefgh",
+                    .. literals, .. literals.Select(value => "x" + value), .. literals.Select(value => value + "x")];
+                foreach (string value in comparisons)
+                {
+                    byte[] input = Encoding.UTF8.GetBytes(value);
+                    input.CopyTo(host.Bytes(eventPointer, input.Length));
+                    host.Call("on_message", 0L, eventPointer, input.Length);
+                    int expected = 0;
+                    for (int length = 8; length <= 16; length++)
+                        if (value == "abcdefghijklmnop"[..length]) expected |= 1 << (length - 8);
+                    if (value.StartsWith("abcdefgh", StringComparison.Ordinal)) expected |= 512;
+                    if (value.EndsWith("abcdefgh", StringComparison.Ordinal)) expected |= 1024;
+                    if (value == "abcdefghijklmnop") expected |= 2048;
+                    if (value == "abcdefghi") expected |= 4096;
+                    if (value == "abcdefghij") expected |= 8192;
+                    if (value.StartsWith("abcdefghijk", StringComparison.Ordinal)) expected |= 16384;
+                    if (value.EndsWith("abcdefghijkl", StringComparison.Ordinal)) expected |= 32768;
+                    if (value == "abcdefghijklm") expected |= 65536;
+                    if (value != "abcdefghijklmn") expected |= 131072;
+                    if (value == "abcdefghijklmno") expected |= 262144;
+                    Check.Equal(expected.ToString(), logs[^1], $"scalar ordinal comparison: {value}");
+                }
+                Check.Equal(2 + comparisons.Length, logs.Count, "comparison callbacks");
+                Console.WriteLine($"PASS scalar ordinal string/span comparisons: {comparisons.Length} runtime inputs");
             }
             host.CheckMemoryLimit(256);
             Console.WriteLine($"PASS {world}: new properties, lifecycle and 16 MiB limit");

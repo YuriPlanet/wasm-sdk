@@ -17,7 +17,10 @@ dotnet run --file csharp/tests/wasm.cs --no-cache -- smoke
 `wasm.cs -- smoke` executes the actual finalized rules/UI modules against an ABI
 mock with independently specified wire IDs. It verifies ordinary globals, both
 OnMap reads, picture properties and host refusal, ArtEnded delivery and the
-16 MiB cap. The GapApi fixture then checks bridge reads and refused/hidden values,
+16 MiB cap. It also checks scalar ordinal string/span comparisons against 34 runtime
+inputs, including 8–16 character literals, overlapping reads, prefixes, suffixes,
+mismatches and UTF-8 input. Wasmtime disables SIMD and relaxed SIMD for every test.
+The GapApi fixture then checks bridge reads and refused/hidden values,
 bridge cell binding and event delivery after a collapse, all ten Planning Mode
 subcommand encodings and host statuses, order counts 64/65/1024/1025, large local
 selection, and full-i32 random arguments. Query checks cover scan-limited empty
@@ -50,6 +53,9 @@ exists to exercise the guest module, not to reproduce the engine simulation.
 
 To check the Debug build too, rebuild the bot with `-c Debug` and repeat the `bot`
 command. Each build replaces the finalized `build/bot.wasm` consumed by the tests.
+Rebuild `csharp/tests/fixtures/EngineApi/Mod.slnx` with `-c Debug` and repeat
+`smoke` to cover ordinal comparisons whose vector helpers stay out of line
+before finalization.
 
 Run the GapApi fixture alone with `dotnet run --file csharp/tests/wasm.cs --no-cache -- gaps`.
 `--no-cache` avoids stale file-app dependency resolution on .NET SDK 11; it is not

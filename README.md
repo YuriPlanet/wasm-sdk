@@ -97,7 +97,7 @@ dotnet build examples/csharp/minimal-rules/Mod.slnx -c Release
 dotnet build examples/csharp/ui-ping/Mod.slnx -c Release
 ```
 
-Each solution writes `build/rules.wasm` and `build/ui.wasm` under its example directory. NetWasm.Sdk is pinned to 0.16.1. Use the `vera-mod` .NET template from the `Vera20k.Templates` NuGet package for new Mods, and inherit from `RulesModule` / `ClientModule` to implement lifecycle hooks. See the [C# SDK README](csharp/README.md) for setup and usage.
+Each solution writes `build/rules.wasm` and `build/ui.wasm` under its example directory. NetWasm.Sdk is pinned to 0.17.0. Use the `vera-mod` .NET template from the `Vera20k.Templates` NuGet package for new Mods, and inherit from `RulesModule` / `ClientModule` to implement lifecycle hooks. See the [C# SDK README](csharp/README.md) for setup and usage.
 
 ## Using a module
 

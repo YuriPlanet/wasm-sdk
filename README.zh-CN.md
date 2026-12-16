@@ -97,7 +97,7 @@ dotnet build examples/csharp/minimal-rules/Mod.slnx -c Release
 dotnet build examples/csharp/ui-ping/Mod.slnx -c Release
 ```
 
-每个解决方案都在示例目录下生成 `build/rules.wasm` 和 `build/ui.wasm`。NetWasm.Sdk 固定为 0.16.1。新 Mod 可使用 `Vera20k.Templates` NuGet 包提供的 `vera-mod` .NET 模板，通过继承 `RulesModule` / `ClientModule` 实现生命周期。环境和模板命令见 [C# SDK README](csharp/README.md)。
+每个解决方案都在示例目录下生成 `build/rules.wasm` 和 `build/ui.wasm`。NetWasm.Sdk 固定为 0.17.0。新 Mod 可使用 `Vera20k.Templates` NuGet 包提供的 `vera-mod` .NET 模板，通过继承 `RulesModule` / `ClientModule` 实现生命周期。环境和模板命令见 [C# SDK README](csharp/README.md)。
 
 ## 使用模块
 

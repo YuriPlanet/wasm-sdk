@@ -1,6 +1,6 @@
 # VERA20K C# SDK
 
-C# modules compile ahead of time with NetWasm.Sdk 0.16.1. The Mod template creates simulation, client and shared-library projects. Building the solution writes both `build/rules.wasm` and `build/ui.wasm`.
+C# modules compile ahead of time with NetWasm.Sdk 0.17.0. The Mod template creates simulation, client and shared-library projects. Building the solution writes both `build/rules.wasm` and `build/ui.wasm`.
 
 ## Requirements
 
@@ -13,7 +13,7 @@ C# modules compile ahead of time with NetWasm.Sdk 0.16.1. The Mod template creat
 Install the template from NuGet.org once the packages are available.
 
 ```powershell
-dotnet new install Vera20k.Templates@0.1.0-preview.7
+dotnet new install Vera20k.Templates
 dotnet new vera-mod -o MyMod
 dotnet build MyMod/Mod.slnx -c Release
 ```
@@ -406,7 +406,7 @@ maximum. Build validation and finalization enforce the same source/world
 allowance. A module compiled for 32 MiB is not automatically Map-compatible.
 No memory settings change module permissions.
 
-The SDK produces scalar Wasm. The build disables managed loop vectorization, copies CoreLib into each project's intermediate directory to disable its SIMD fast paths, and lowers fixed-size vector initialization and copies to scalar memory operations. Remaining unsupported instructions fail final validation.
+The SDK produces scalar Wasm. The build disables managed loop vectorization, copies CoreLib into each project's intermediate directory to disable its SIMD fast paths, and lowers fixed-size vector initialization, copies and ordinal literal comparisons to scalar operations. Remaining unsupported instructions fail final validation.
 
 The finalizer strips exception handling to match the engine's accepted Wasm features. Managed exceptions terminate the current call. Catch/finally-based recovery from a thrown exception is unsupported. File, network, clock, threading and unsupported runtime-service imports trap. Modules must use the engine APIs for game state and deterministic simulation randomness.
 

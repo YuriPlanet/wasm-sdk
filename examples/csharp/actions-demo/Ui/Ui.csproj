@@ -1,4 +1,4 @@
-<Project Sdk="NetWasm.Sdk/0.16.1">
+<Project Sdk="NetWasm.Sdk/0.17.0">
   <Import Project="$(VeraSdkPath)/build/Vera20k.Mod.props" />
   <PropertyGroup>
     <VeraModuleType>Examples.ActionsDemo.Interface.Mod</VeraModuleType>
