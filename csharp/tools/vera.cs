@@ -754,6 +754,7 @@ internal static class ScalarWasm
     // NetWasm and Binaryen may use SIMD for fixed-size memory operations even with scalar managed code.
     public static string LowerMemoryOperations(string text)
     {
+        text = LowerLiteralComparisons(text);
         bool usedStore = false, usedCopy = false;
         static string Offset(List<string> parts)
             => parts.FirstOrDefault(part => part.StartsWith("offset=", StringComparison.Ordinal))?[7..] ?? "0";
@@ -826,6 +827,110 @@ internal static class ScalarWasm
               (memory.copy (i32.wrap_i64 (local.get $dst)) (i32.wrap_i64 (local.get $src)) (i32.const 16)))
             """);
         return "(module\n" + string.Join("\n", rewritten) + "\n)\n";
+    }
+
+    // NetWasm 0.17 unrolls ordinal literal comparisons into two overlapping
+    // 128-bit reads, independently of the managed loop-vectorization setting.
+    private static string LowerLiteralComparisons(string text)
+    {
+        var forms = Wat.Parts(text);
+        for (int index = 1; index < forms.Count; index++)
+        {
+            if (Wat.Head(forms[index]) != "func" || !forms[index].Contains("i8x16.all_true", StringComparison.Ordinal)) continue;
+            var locals = new List<string>();
+            var vectorLocals = new Dictionary<string, (string Low, string High)>();
+            string Local(string type)
+            {
+                string name = "$vera_compare_" + locals.Count;
+                locals.Add($"(local {name} {type})");
+                return name;
+            }
+            string Rewrite(string form)
+            {
+                if (!form.StartsWith('(')) return form;
+                var parts = Wat.Parts(form);
+                if (parts[0] == "local.set" && vectorLocals.TryGetValue(parts[1], out var target))
+                {
+                    var statements = new List<string>();
+                    var value = Vector(parts[2], statements);
+                    return "(block\n" + string.Join("\n", statements) +
+                        $"\n(local.set {target.Low} {value.Low})\n(local.set {target.High} {value.High}))";
+                }
+                if (parts[0] == "i8x16.all_true" && parts.Count == 2)
+                {
+                    var equality = Wat.Parts(parts[1]);
+                    if (equality[0] == "i8x16.eq" && equality.Count == 3)
+                    {
+                        var statements = new List<string>();
+                        var left = Vector(equality[1], statements);
+                        var right = Vector(equality[2], statements);
+                        return "(block (result i32)\n" + string.Join("\n", statements) +
+                            $"\n(i32.and (i64.eq {left.Low} {right.Low}) (i64.eq {left.High} {right.High})))";
+                    }
+                }
+                return "(" + string.Join("\n", parts.Select(Rewrite)) + ")";
+            }
+            (string Low, string High) Vector(string form, List<string> statements)
+            {
+                var parts = Wat.Parts(form);
+                if (parts[0] is "local.get" or "local.tee" && vectorLocals.TryGetValue(parts[1], out var target))
+                {
+                    if (parts[0] == "local.tee")
+                    {
+                        var value = Vector(parts[2], statements);
+                        statements.Add($"(local.set {target.Low} {value.Low})");
+                        statements.Add($"(local.set {target.High} {value.High})");
+                    }
+                    string low = Local("i64"), high = Local("i64");
+                    statements.Add($"(local.set {low} (local.get {target.Low}))");
+                    statements.Add($"(local.set {high} (local.get {target.High}))");
+                    return ($"(local.get {low})", $"(local.get {high})");
+                }
+                if (parts[0] == "v128.const" && parts.Count == 6 && parts[1] == "i32x4")
+                {
+                    ulong Word(int lane) => uint.Parse(parts[lane][2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+                    return ($"(i64.const 0x{Word(2) | Word(3) << 32:x16})", $"(i64.const 0x{Word(4) | Word(5) << 32:x16})");
+                }
+                if (parts[0] == "v128.load")
+                {
+                    // Read both halves now: the next operand can mutate memory
+                    // or an address local. Check the original 16-byte access.
+                    string address = Local("i64"), low = Local("i64"), high = Local("i64");
+                    string offset = parts.FirstOrDefault(part => part.StartsWith("offset=", StringComparison.Ordinal))?[7..] ?? "0";
+                    statements.Add($"(local.set {address} (i64.add (i64.extend_i32_u {Rewrite(parts[^1])}) (i64.const {offset})))");
+                    statements.Add($"(if (i64.gt_u (i64.add (local.get {address}) (i64.const 16)) (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16))) (then (unreachable)))");
+                    statements.Add($"(local.set {low} (i64.load align=1 (i32.wrap_i64 (local.get {address}))))");
+                    statements.Add($"(local.set {high} (i64.load offset=8 align=1 (i32.wrap_i64 (local.get {address}))))");
+                    return ($"(local.get {low})", $"(local.get {high})");
+                }
+                if (parts[0] is "v128.xor" or "v128.or" or "v128.and" && parts.Count == 3)
+                {
+                    var left = Vector(parts[1], statements);
+                    var right = Vector(parts[2], statements);
+                    string operation = "i64." + parts[0][5..];
+                    return ($"({operation} {left.Low} {right.Low})", $"({operation} {left.High} {right.High})");
+                }
+                if (parts.Count >= 3 && parts[0] == "block" && parts[1] == "(result v128)")
+                {
+                    statements.AddRange(parts.Skip(2).SkipLast(1).Select(Rewrite));
+                    return Vector(parts[^1], statements);
+                }
+                throw new InvalidDataException("Unsupported SIMD comparison value: " + form);
+            }
+            var function = Wat.Parts(forms[index]);
+            int body = 2;
+            while (body < function.Count && function[body].StartsWith('(') && Wat.Head(function[body]) is "type" or "param" or "result" or "local") body++;
+            var declarations = new List<string>();
+            foreach (string declaration in function.Take(body))
+            {
+                if (declaration.StartsWith('(') && Wat.Parts(declaration) is ["local", var name, "v128"])
+                    vectorLocals.Add(name, (Local("i64"), Local("i64")));
+                else declarations.Add(declaration);
+            }
+            var rewritten = function.Skip(body).Select(Rewrite).ToArray();
+            forms[index] = "(" + string.Join("\n", declarations.Concat(locals).Concat(rewritten)) + ")";
+        }
+        return "(" + string.Join("\n", forms) + ")\n";
     }
 }
 
@@ -972,6 +1077,23 @@ internal static class Finalizer
             ProcessRunner.Require(optimizer, adaptedText, "--all-features", "--disable-compact-imports", "--strip-eh", "-O2", "--shrink-level=1", "--remove-unused-module-elements", "--vacuum", "-o", adaptedBinary);
             var scalarText = Path.Combine(scratch, "scalar.wat");
             ProcessRunner.Require(optimizer, adaptedBinary, "--all-features", "--disable-compact-imports", "--emit-text", "--vacuum", "-o", scalarText);
+            // Debug keeps the small literal helpers out of line, with v128
+            // parameters. Inline them before lowering their comparison bodies.
+            var scalarForms = Wat.Parts(File.ReadAllText(scalarText)).Skip(1).ToArray();
+            bool inlineComparisons = false;
+            for (int index = 0; index < scalarForms.Length; index++)
+            {
+                if (Wat.Head(scalarForms[index]) != "func") continue;
+                var signature = Wat.Parts(scalarForms[index]).Skip(2).TakeWhile(part => part.StartsWith('(') && Wat.Head(part) is "type" or "param" or "result");
+                if (!signature.Any(part => part.Contains("v128", StringComparison.Ordinal))) continue;
+                scalarForms[index] = "(@binaryen.inline \"\\7f\")\n" + scalarForms[index];
+                inlineComparisons = true;
+            }
+            if (inlineComparisons)
+            {
+                File.WriteAllText(scalarText, "(module\n" + string.Join("\n", scalarForms) + "\n)");
+                ProcessRunner.Require(optimizer, scalarText, "--all-features", "--disable-compact-imports", "--inlining-optimizing", "-O2", "--remove-unused-module-elements", "--strip-toolchain-annotations", "--emit-text", "-o", scalarText);
+            }
             File.WriteAllText(scalarText, ScalarWasm.LowerMemoryOperations(File.ReadAllText(scalarText)));
             var validated = Path.Combine(scratch, "validated.wasm");
             ProcessRunner.Require(optimizer, scalarText, "--mvp-features", "--enable-mutable-globals", "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--enable-multivalue", "--enable-bulk-memory", "--enable-bulk-memory-opt", "--vacuum", "-o", validated);
