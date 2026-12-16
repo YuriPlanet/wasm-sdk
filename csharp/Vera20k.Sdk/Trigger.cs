@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 namespace Vera20k;
@@ -8,7 +9,7 @@ public sealed class TriggerEvent
     public readonly List<Clause> Clauses = new();
     public TriggerEvent(EventKind kind, int id = -1, long value = 0, Op op = Op.Eq, int interval = 0)
     {
-        Definition = new EventDef { Kind = (int)kind, Id = id, Value = value, Op = (int)op, Interval = interval };
+        Definition = new EventDef { Kind = kind, Id = id, Value = value, Op = op, Interval = interval };
     }
     public TriggerEvent Where(Prop property, Op op, long value, FilterSubject subject = FilterSubject.Subject)
     {
@@ -19,7 +20,7 @@ public sealed class TriggerEvent
 
 public sealed unsafe partial class Trigger
 {
-    private TriggerHeader header = new() { Repeat = (int)TagRepeat.Repeating, Difficulty = 7, DecideKey = -1 };
+    private TriggerHeader header = new() { Repeat = TagRepeat.Repeating, Difficulty = 7, DecideKey = -1 };
     private readonly List<TriggerEvent> events = new();
     private readonly List<(ActionDef Definition, string? Text)> actions = new();
     private readonly List<long> bindings = new();
@@ -28,17 +29,17 @@ public sealed unsafe partial class Trigger
     public Trigger And(TriggerEvent definition) { events.Add(definition); return this; }
     public Trigger Bind(long reference) { bindings.Add(reference); return this; }
     public Trigger ForHouse(long house) { header.House = house; return this; }
-    public Trigger Repeat(TagRepeat mode) => Repeat((int)mode);
-    public Trigger Repeat(int mode) { header.Repeat = mode; return this; }
+    public Trigger Repeat(TagRepeat mode) { header.Repeat = mode; return this; }
+    public Trigger Repeat(int mode) => Repeat((TagRepeat)mode);
     public Trigger Flags(int flags) { header.Flags = flags; return this; }
     public Trigger Do(ActionKind kind, Target target, ActionParams parameters = default)
     {
-        actions.Add((new ActionDef { Kind = (int)kind, Target = (int)target, Params = parameters }, null));
+        actions.Add((new ActionDef { Kind = kind, Target = (int)target, Params = parameters }, null));
         return this;
     }
     public Trigger Do(ActionKind kind, Target target, ActionParams parameters, string text)
     {
-        actions.Add((new ActionDef { Kind = (int)kind, Target = (int)target, Params = parameters }, text));
+        actions.Add((new ActionDef { Kind = kind, Target = (int)target, Params = parameters }, text));
         return this;
     }
 
@@ -57,8 +58,8 @@ public sealed unsafe partial class Trigger
             if (action.Text != null)
                 textSize += Encoding.UTF8.GetByteCount(action.Text);
         }
-        byte[] textBytes = new byte[textSize];
-        byte[] bytes = new byte[size];
+        Span<byte> textBytes = textSize <= 1024 ? stackalloc byte[textSize] : GC.AllocateUninitializedArray<byte>(textSize);
+        Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : GC.AllocateUninitializedArray<byte>(size);
         long trigger = 0;
         fixed (byte* pointer = bytes)
         fixed (byte* textPointer = textBytes)
@@ -85,7 +86,7 @@ public sealed unsafe partial class Trigger
                 string? text = actions[i].Text;
                 if (text != null)
                 {
-                    int length = Encoding.UTF8.GetBytes(text, 0, text.Length, textBytes, textOffset);
+                    int length = Encoding.UTF8.GetBytes(text, textBytes[textOffset..]);
                     definition.Params.Text = length == 0 ? 0 : (int)(textPointer + textOffset);
                     definition.Params.TextLength = length;
                     textOffset += length;

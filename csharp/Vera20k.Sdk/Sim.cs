@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 namespace Vera20k;
 
@@ -23,7 +24,9 @@ public static unsafe partial class Sim
 
     public static void Log(string line)
     {
-        byte[] bytes = Encoding.UTF8.GetBytes(line);
+        int byteCount = Encoding.UTF8.GetByteCount(line);
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
+        Encoding.UTF8.GetBytes(line, bytes);
         fixed (byte* pointer = bytes) SimImports.Log((int)pointer, bytes.Length);
     }
 
@@ -33,7 +36,9 @@ public static unsafe partial class Sim
     public static int Lookup(NameKind kind, string name)
     {
         int id = -1;
-        byte[] bytes = Encoding.UTF8.GetBytes(name);
+        int byteCount = Encoding.UTF8.GetByteCount(name);
+        Span<byte> bytes = byteCount <= 1024 ? stackalloc byte[byteCount] : GC.AllocateUninitializedArray<byte>(byteCount);
+        Encoding.UTF8.GetBytes(name, bytes);
         fixed (byte* pointer = bytes) Check(SimImports.Lookup((int)kind, (int)pointer, bytes.Length, (int)&id));
         return LastStatus == Status.Ok ? id : -1;
     }
@@ -41,15 +46,15 @@ public static unsafe partial class Sim
     public static string NameOf(NameKind kind, int id)
     {
         int length = 0;
-        byte[] bytes = new byte[1024];
+        Span<byte> bytes = stackalloc byte[1024];
         fixed (byte* pointer = bytes) Check(SimImports.NameOf((int)kind, id, (int)pointer, bytes.Length, (int)&length));
         if (LastStatus != Status.Ok) return "";
         if (length > bytes.Length)
         {
-            bytes = new byte[length];
+            bytes = GC.AllocateUninitializedArray<byte>(length);
             fixed (byte* pointer = bytes) Check(SimImports.NameOf((int)kind, id, (int)pointer, bytes.Length, (int)&length));
         }
-        return LastStatus == Status.Ok && length >= 0 && length <= bytes.Length ? Encoding.UTF8.GetString(bytes, 0, length) : "";
+        return LastStatus == Status.Ok && length >= 0 && length <= bytes.Length ? Encoding.UTF8.GetString(bytes[..length]) : "";
     }
 
     public static string Text(int id) => id == 0 ? "" : NameOf(NameKind.String, id);
@@ -69,7 +74,7 @@ public static unsafe partial class Sim
 
     public static Status Set(long reference, Prop property, long value) => Check(SimImports.Set(reference, (int)property, value));
 
-    public static int GetMany(long[] references, Prop[] properties, long[] output)
+    public static int GetMany(ReadOnlySpan<long> references, ReadOnlySpan<Prop> properties, Span<long> output)
     {
         if ((long)references.Length * properties.Length > output.Length) { Check((int)Status.Refused); return 0; }
         int count = 0;
@@ -89,12 +94,13 @@ public static unsafe partial class Sim
         return value;
     }
 
-    public static FindResult Find(Query query, long[] output, long after = 0)
+    public static FindResult Find(Query query, Span<long> output, long after = 0)
     {
         if (!query.CanEncode) { Check((int)Status.Refused); return default; }
-        byte* pointer = stackalloc byte[Query.MaxEncodedSize];
-        int length = query.EncodeInto(pointer, after);
+        Span<byte> buffer = stackalloc byte[Query.MaxEncodedSize];
+        int length = query.Encode(buffer, after);
         FindResult result = default;
+        fixed (byte* pointer = buffer)
         fixed (long* values = output)
             Check(SimImports.Find((int)pointer, length, (int)values, output.Length, (int)&result));
         return result;

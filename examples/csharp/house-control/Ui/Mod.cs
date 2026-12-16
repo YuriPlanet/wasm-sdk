@@ -78,12 +78,12 @@ public sealed class Mod : ClientModule
     {
         foreach (var record in events)
         {
-            if (record.Kind == (int)ClientEvent.PlacementEnded)
+            if (record.Kind is ClientEvent.PlacementEnded)
             {
                 Local.ShowMessage(record.Value == 1 ? "已放置" : "已取消放置", 0);
                 continue;
             }
-            if (record.Kind != (int)ClientEvent.Click) continue;
+            if (record.Kind is not ClientEvent.Click) continue;
             for (int i = 0; i < panel.Length; i++)
                 if (record.Reference == panel[i] && Client.SendMessage([(byte)(i + 1)]) != Status.Ok) Client.Log("house-control: the message was refused");
             for (int i = 0; i < entries.Length; i++)

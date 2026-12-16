@@ -70,7 +70,7 @@ public static class TriggerRef
     public static Status SetEnabled(long trigger, bool enabled) => Sim.Set(trigger, Prop.Enabled, enabled ? 1 : 0);
     public static int BindAllTypes(long trigger, NameKind kind)
     {
-        long[] types = new long[64];
+        Span<long> types = stackalloc long[64];
         Query query = Query.Types(Types.Any(kind));
         long after = 0;
         int count = 0;
