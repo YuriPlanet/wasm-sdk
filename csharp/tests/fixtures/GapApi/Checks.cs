@@ -44,7 +44,7 @@ internal static class Checks
 #if !CLIENT
         int key = Dispatch.OnEvent(record =>
         {
-            Assert(record.Kind == (int)EventKind.BridgeDestroyed && record.Cell == Bridge && record.Holder == Bridge,
+            Assert(record.Kind == EventKind.BridgeDestroyed && record.Cell == Bridge && record.Holder == Bridge,
                 "bridge event fields");
             Assert(Cell.BridgeDeck(record.Cell) == 0, "collapsed bridge");
             Sim.Log("bridge event ok");

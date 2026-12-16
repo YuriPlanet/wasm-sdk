@@ -46,7 +46,7 @@ public sealed class Mod : ClientModule
     {
         foreach (var record in events)
         {
-            if (record.Kind == (int)ClientEvent.Click)
+            if (record.Kind == ClientEvent.Click)
             {
             var e = record;
             if (e.Reference == buy && Client.SendMessage(BUY_MESSAGE) != Vera20k.Status.Ok) {

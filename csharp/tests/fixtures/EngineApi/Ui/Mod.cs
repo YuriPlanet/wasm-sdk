@@ -19,7 +19,7 @@ public sealed class Mod : ClientModule
     public override void OnEvents(ReadOnlySpan<ClientEventRecord> events)
     {
         foreach (var record in events)
-            if (record.Kind == (int)ClientEvent.ArtEnded && record.Reference == node)
+            if (record.Kind == ClientEvent.ArtEnded && record.Reference == node)
             {
                 Node.SetArtFrame(node, 0);
                 Client.Log("art ended ok");
