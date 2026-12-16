@@ -1,4 +1,4 @@
-<Project Sdk="NetWasm.Sdk/0.17.0">
+<Project Sdk="NetWasm.Sdk">
   <Import Project="../Package.props" />
   <PropertyGroup>
     <PackageId>Vera20k.Sdk</PackageId>
@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>14.0</LangVersion>
   </PropertyGroup>
   <ItemGroup>
     <None Include="../build/Vera20k.Mod.targets" Pack="true" PackagePath="build/Vera20k.Sdk.targets" />

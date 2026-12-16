@@ -1,7 +1,7 @@
 <Project>
   <Import Project="../Vera20k.Project.props" />
   <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" Condition="'$(VeraDesktopMSBuild)' == 'true'" />
-  <Import Project="Sdk.props" Sdk="NetWasm.Sdk" Version="$(VeraNetWasmVersion)" Condition="'$(VeraDesktopMSBuild)' != 'true'" />
+  <Import Project="Sdk.props" Sdk="NetWasm.Sdk" Condition="'$(VeraDesktopMSBuild)' != 'true'" />
   <Import Project="../Vera20k.Library.props" />
   <Import Project="../Vera20k.Project.targets" />
 </Project>

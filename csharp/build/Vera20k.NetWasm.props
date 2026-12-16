@@ -6,7 +6,7 @@
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>14.0</LangVersion>
     <NetWasmManagedLoopVectorization>Disabled</NetWasmManagedLoopVectorization>
     <NetWasmRawWasm>true</NetWasmRawWasm>
     <!-- Early restore default; Vera20k.Mod.targets applies the validated module memory policy. -->
