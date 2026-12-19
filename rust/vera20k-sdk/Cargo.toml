@@ -2,8 +2,16 @@
 name = "vera20k-sdk"
 version = "0.1.0"
 edition = "2024"
-publish = false
-description = "Rust SDK for VERA20K simulation and client modules (rules.wasm, ui.wasm), RFC 0001 preview"
+rust-version = "1.85"
+description = "Rust SDK for building VERA20K simulation and client WebAssembly modules"
+license = "MIT"
+repository = "https://github.com/YuriPlanet/wasm-sdk"
+readme = "README.md"
+keywords = ["vera20k", "wasm", "gamedev", "modding", "rts"]
+categories = ["wasm", "game-development", "no-std"]
+
+[package.metadata.docs.rs]
+default-target = "wasm32-unknown-unknown"
 
 [lib]
 path = "src/lib.rs"
