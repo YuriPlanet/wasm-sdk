@@ -1,67 +1,65 @@
 # VERA20K Wasm SDK
 
+[![@vera20k/sdk](https://img.shields.io/npm/v/@vera20k/sdk?label=%40vera20k%2Fsdk&logo=npm)](https://www.npmjs.com/package/@vera20k/sdk)
+[![create-vera20k](https://img.shields.io/npm/v/create-vera20k?label=create-vera20k&logo=npm)](https://www.npmjs.com/package/create-vera20k)
+[![Vera20k.Sdk](https://img.shields.io/nuget/vpre/Vera20k.Sdk?label=Vera20k.Sdk&logo=nuget)](https://www.nuget.org/packages/Vera20k.Sdk)
+[![Vera20k.Templates](https://img.shields.io/nuget/vpre/Vera20k.Templates?label=Vera20k.Templates&logo=nuget)](https://www.nuget.org/packages/Vera20k.Templates)
+
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[VERA20K](https://github.com/YuriPlanet/vera20k) Wasm 扩展模块的 SDK 和示例模块。
+用 [TypeScript](#typescript)、[C#](#c) 或 [Rust](#rust) 为 [VERA20K](https://github.com/YuriPlanet/vera20k) 编写 Mod、地图脚本和遭遇战 Bot。
 
-Mod、地图或独立 Bot 席位可以带三种 WebAssembly 模块：
+[安装模块](#安装模块) · [示例](#示例) · [测试](#测试) · [文档](#文档)
 
-- **`rules.wasm`，模拟模块**：在每个玩家的机器上随对局同步运行。它读取游戏状态、响应事件，并且只通过游戏自己的规则改变游戏：动作、属性写入、修正值、单位任务、电脑所属方的命令和触发动作。
-- **`ui.wasm`，客户端模块**：只在本机运行，每画一帧运行一次。它往对局界面里加按钮、文字、图片和进度条，移动镜头，并向自己的模拟模块发送请求。
-- **`bot.wasm`，独立 Bot 模块**：作为 `Bots/` 席位里的电脑 AI 运行，使用分配给自己的模拟接口，不能运行 Mod 或地图的 `on_rules` 阶段。
+## TypeScript
 
-三种模块都运行在沙箱里，没有文件、网络和时钟。引擎和设计（[RFC 0001](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/rfcs/0001-wasm-extension-modules.md)）在 vera20k 仓库；本仓库放的是写模块要用的东西。
+编译 AssemblyScript 模块需要 Node.js 20.5.0+ 和 npm 10+。
 
-接口还是预览版：1.0 之前名字和编号还可能改。模块需要更新的接口时，游戏会告诉玩家。
+```sh
+npm create vera20k@latest my-rules -- --kind rules
+cd my-rules
+npm install
+npm run check
+npm run build
+```
 
-## 目录
+编译后得到 `build/rules.wasm`。要写界面或独立 Bot，把 `--kind rules` 换成 `--kind ui` 或 `--kind bot`。也可以运行 `npm create vera20k@latest`，按提示选择模板。
 
-| 路径 | 内容 |
-| --- | --- |
-| [`rust/vera20k-sdk/`](rust/vera20k-sdk) | Rust SDK（`no_std` crate） |
-| [`typescript/sdk/`](typescript/sdk) | TypeScript（AssemblyScript）npm SDK `@vera20k/sdk`（[README](typescript/sdk/README.md)） |
-| [`typescript/template/`](typescript/template) | 独立的 `create-vera20k` npm 项目生成器和模板（[README](typescript/template/README.md)） |
-| [`csharp/`](csharp) | C# SDK、NetWasm 构建集成和 `dotnet new` Mod 模板（[README](csharp/README.md)） |
-| [`examples/rust/`](examples/rust) | Rust 示例模块 |
-| [`examples/typescript/`](examples/typescript) | 这些示例的 TypeScript 版本 |
-| [`examples/csharp/`](examples/csharp) | C# 示例，每个示例同时构建 `rules.wasm` 和 `ui.wasm` |
+已有的 AssemblyScript 项目可直接运行 `npm install -D @vera20k/sdk`。
 
-## 示例
+[SDK 文档](typescript/sdk/README.md) · [项目模板](typescript/template/README.md)
 
-大多数示例 Rust 和 TypeScript 两版都有，行为相同。除非注明，每个示例都是一个 `rules.wasm`。 C# 示例均包含两种模块的项目。
+## C#
 
-| 中文名 | 简介 | 源码目录 |
-| --- | --- | --- |
-| 最小模块 | 每 15 帧给所属方 0 加 100 块钱并记一行日志，第 30 帧设置红警 2 局部变量 5；引擎测试会运行它 | [Rust](examples/rust/minimal-rules) · [TypeScript](examples/typescript/minimal-rules) · [C#](examples/csharp/minimal-rules) |
-| 击杀赏金（教程） | 模组教程里写的模块：谁击杀美国大兵或动员兵，谁得 200 块钱 | [Rust](examples/rust/tutorial-bounty) · [TypeScript](examples/typescript/tutorial-bounty) · [C#](examples/csharp/tutorial-bounty) |
-| 动作演示 | 开局击杀地图上第一个步兵，用 `Super` 弹头打伤第一辆载具再修好、命令它警戒，并用原版动作 `SetGlobal` 设置全局变量 3 | [Rust](examples/rust/actions-demo) · [TypeScript](examples/typescript/actions-demo) · [C#](examples/csharp/actions-demo) |
-| 修正值与变量 | 让第一个物体火力翻倍 30 帧，用物体变量标记它，把声明的全局变量 `Wave` 从 7 改成 8，修正值到期时记日志 | [Rust](examples/rust/modifier-vars) · [TypeScript](examples/typescript/modifier-vars) · [C#](examples/csharp/modifier-vars) |
-| 规则与命令 | 在 `on_rules` 里把美国大兵（`E1`）的 `Strength` 翻倍，并给电脑所属方的一辆载具下命令 | [Rust](examples/rust/orders-rules) · [TypeScript](examples/typescript/orders-rules) · [C#](examples/csharp/orders-rules) |
-| 受击触发器 | 运行时建一个重复的 `TakeDamage` 触发器，绑定地图上所有物体；每次受击在模块阶段运行 `OnHit`，设置局部变量 7 并记下伤害 | [Rust](examples/rust/panic-triggers) · [TypeScript](examples/typescript/panic-triggers) · [C#](examples/csharp/panic-triggers) |
-| 伤害减半 | 用 `TakeDamage` 决策触发器绑定所有物体，每次受击在伤害写入前同步询问模块，物体只受一半伤害 | [Rust](examples/rust/decide-damage) · [TypeScript](examples/typescript/decide-damage) · [C#](examples/csharp/decide-damage) |
-| 开火决策 | 通过决策的结果区作答：美国大兵每次开火射出两发子弹；美国大兵阵亡时不播单位损失语音，并总是抛出碎片 | [TypeScript](examples/typescript/decide-fire) · [C#](examples/csharp/decide-fire) |
-| 试玩模块 | 开局在消息栏说明自己做什么；每 30 秒给每个人类玩家 1000 块钱；人类玩家的美国大兵、动员兵、灰熊和犀牛只受一半伤害 | [Rust](examples/rust/playtest) · [TypeScript](examples/typescript/playtest) · [C#](examples/csharp/playtest) |
-| 老兵之怒 | 一局遭遇战里组合多种功能：击杀赏金、第三次击杀晋升老兵、残血坦克短暂强化、电脑对手每分钟在基地旁得到几辆坦克 | [Rust](examples/rust/veteran-fury) · [TypeScript](examples/typescript/veteran-fury) · [C#](examples/csharp/veteran-fury) |
-| 攻城学说 | 围绕规则和决策：加载时基地防御血量翻倍，5 分钟前不能造重型坦克，10 分钟前不能排超级武器，前 3 分钟工程师不接受针对物体的命令，等等 | [Rust](examples/rust/siege-doctrine) · [TypeScript](examples/typescript/siege-doctrine) · [C#](examples/csharp/siege-doctrine) |
-| 流星风暴 | 围绕地图本身：格子、计时器、随机数和原版触发动作，计时器触发器每 45 秒来一次 | [Rust](examples/rust/meteor-storm) · [TypeScript](examples/typescript/meteor-storm) · [C#](examples/csharp/meteor-storm) |
-| 触发器实验室 | 给人类玩家逐个展示触发器系统，每个触发器在消息栏里报到 | [Rust](examples/rust/trigger-lab) · [TypeScript](examples/typescript/trigger-lab) · [C#](examples/csharp/trigger-lab) |
-| 控制点基准 | 测试基准而不是玩法：尽量覆盖第一阶段的全部控制点，每个控制点第一次生效时记一行 `DEMO-OK`，引擎测试会运行它 | [Rust](examples/rust/control-bench) · [TypeScript](examples/typescript/control-bench) · [C#](examples/csharp/control-bench) |
-| 军校 | 模块注册 INI 名字：modder 在 INI 里把可进驻建筑设成军校，步兵进驻后获得军衔，机制由模块实现 | [Rust](examples/rust/ini-academy) · [TypeScript](examples/typescript/ini-academy) · [C#](examples/csharp/ini-academy) |
-| INI 光环 | 模块只提供积木，每个光环都由 modder 在 INI 里写，代码里没有写死的光环 | [Rust](examples/rust/ini-aura) · [TypeScript](examples/typescript/ini-aura) · [C#](examples/csharp/ini-aura) |
-| INI 计数器 | 通用计数器，例如"拥有雷达时，每训练 10 个动员兵就送一辆犀牛坦克"，全部在 `rulesmd.ini` 里配置 | [Rust](examples/rust/ini-counter) · [TypeScript](examples/typescript/ini-counter) · [C#](examples/csharp/ini-counter) |
-| 护盾 | modder 在 INI 里配置护盾，护盾机制由模块实现 | [Rust](examples/rust/ini-shield) · [TypeScript](examples/typescript/ini-shield) · [C#](examples/csharp/ini-shield) |
-| 接管电脑玩家 | 接管所有电脑所属方，用一个很小的脚本 AI 来玩，全部通过命令，不凭空造单位 | [Rust](examples/rust/ai-takeover) · [TypeScript](examples/typescript/ai-takeover) · [C#](examples/csharp/ai-takeover) |
-| 所属方生产控制 | `rules.wasm` + `ui.wasm`：客户端模块做的小侧边栏，开关所属方的生产控制（RFC 0001 0.3.0） | [Rust](examples/rust/house-control) · [C#](examples/csharp/house-control) |
-| 购买援军 | `rules.wasm` + `ui.wasm`：客户端按钮发消息，模拟模块校验后在路径点 3 给发送者造一辆犀牛坦克并扣 2000 块钱 | [Rust](examples/rust/ui-reinforcements) · [TypeScript](examples/typescript/ui-reinforcements) · [C#](examples/csharp/ui-reinforcements) |
-| 联机测试（Ping） | `rules.wasm` + `ui.wasm`：客户端模块开局后发一个 `Ping`，模拟模块给发送者 1 块钱并回 `Pong`；各机器对消息理解不一致就会不同步 | [Rust](examples/rust/ui-ping) · [TypeScript](examples/typescript/ui-ping) · [C#](examples/csharp/ui-ping) |
-| 击杀星级 | `rules.wasm` + `ui.wasm`：每次击杀累加击杀数，每两次击杀升一级（最高 10 级）；客户端模块用状态模板在单位上画出等级和击杀数 | [TypeScript](examples/typescript/kill-stars) · [C#](examples/csharp/kill-stars) |
-| 佣兵点兵场 | `rules.wasm` + `ui.wasm`：对一个电脑所属方的小型自走棋战役，用普通命令或客户端面板来玩 | [Rust](examples/rust/muster-field) · [TypeScript](examples/typescript/muster-field) · [C#](examples/csharp/muster-field) |
-| AutoPlay 电脑 AI（Bot） | `Bots/*.wasm`（`vera:sim@1.0`）：跨阵营净室遭遇战电脑 AI，使用 `Rules::get` 动态规则识别、`budget_left()` 预算控制、`OrderRefused` 恢复与 `AttachRoutine` 微操（RFC 0.6.3–0.6.5） | [Rust](examples/rust/autoplay-bot) |
-| AutoPlay 副驾驶（Co-pilot） | `Copilots/*.wasm`（`vera:client@1.0`）：运行在独立玩家客户端槽位中的净室副驾驶模块，提供可折叠的游戏内设置面板、持久化偏好设置、`client::rules_get` 规则读取，并尊重玩家编队与手动命令（RFC 0.6.3–0.6.7） | [Rust](examples/rust/autoplay-copilot) |
+需要 .NET SDK 10 或更高版本及 .NET 10 运行时。首次使用时安装模板。
+
+```sh
+dotnet new install Vera20k.Templates@0.1.0-preview.9
+```
+
+### Mod
+
+```sh
+dotnet new vera-mod -o MyMod
+dotnet build MyMod/Mod.slnx -c Release
+```
+
+在 `Rules/Mod.cs` 里写游戏逻辑，在 `Ui/Mod.cs` 里写界面。编译后，`rules.wasm` 和 `ui.wasm` 都在 `MyMod/build/` 下。
+
+### 独立 Bot
+
+```sh
+dotnet new vera-bot -o MyBot
+dotnet build MyBot/Bot.slnx -c Release
+```
+
+编辑 `MyBot/Bot/Mod.cs`，编译后得到 `MyBot/build/bot.wasm`。
+
+首次构建会下载 Binaryen。已有 `wasm-opt` 时，可将环境变量 `VERA_WASM_OPT` 指向它。详见 [C# SDK 文档](csharp/README.md)。
 
 ## Rust
 
-从 <https://rustup.rs> 安装 Rust，加上 WebAssembly 目标，然后构建一个示例：
+安装 [Rust](https://rustup.rs) 后，在仓库根目录构建 `minimal-rules` 示例。
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -69,37 +67,32 @@ cd examples/rust/minimal-rules
 cargo build --release
 ```
 
-产物是 `target/wasm32-unknown-unknown/release/minimal_rules.wasm`，改名为 `rules.wasm`（客户端模块改名为 `ui.wasm`）。每个示例的 `.cargo/config.toml` 都按 `wasm32-unknown-unknown` 构建，只开引擎接受的 Wasm 特性；自己的 crate 照抄一份即可。这个 crate 还没发布到 crates.io，按路径依赖：
+将 `target/wasm32-unknown-unknown/release/minimal_rules.wasm` 复制到 Mod 目录，改名为 `rules.wasm`。
+
+把示例中的 [`.cargo/config.toml`](examples/rust/minimal-rules/.cargo/config.toml) 复制到项目根目录下的 `.cargo/`，然后在 `Cargo.toml` 里填入 [Rust SDK](rust/vera20k-sdk) 的本地路径。
 
 ```toml
 [dependencies]
 vera20k-sdk = { path = "<本仓库路径>/rust/vera20k-sdk" }
 ```
 
-## TypeScript
+## 安装模块
 
-SDK 用 AssemblyScript 0.28.20 把 TypeScript 编译成 Wasm。请使用 Node.js 20.5.0 及以上版本和 npm 10 及以上版本，在准备存放项目的目录里运行生成器。
+**Mod** 的 `.wasm` 文件放在 `Mods/<Mod>/` 下，与 `mod.ini` 同级。
 
-```sh
-npm create vera20k@latest
-```
+- `rules.wasm` 在所有玩家的机器上同步运行，处理伤害、资金和单位命令等游戏逻辑。
+- `ui.wasm` 在本机绘制界面，向 `rules.wasm` 发送请求。
 
-先输入项目名，或直接按回车使用默认名称 `vera20k-project`。然后用 ↑/↓ 选择 `rules`、`ui` 或 `bot`，按回车确认。
+要把模拟模块嵌入**地图**，运行 `asset wasm-embed <原地图> rules.wasm <输出地图>`。游戏从 `[VeraWasmUIPack]` 段读取界面模块，`wasm-embed` 暂不支持写入这一段。
 
-```sh
-cd vera20k-project  # 如果输入了其他项目名，请替换为对应目录
-npm install
-npm run check
-npm run build
-```
+**独立 Bot 和副驾驶** 的安装路径以 `VERA.INI` 所在目录为准。
 
-根据所选模板，构建会生成 `build/rules.wasm`、`build/ui.wasm` 或 `build/bot.wasm`。也可以直接指定项目名和模板，例如 `npm create vera20k@latest my-ui -- --kind ui`。在非交互环境中，省略的项目名和模板分别默认为 `vera20k-project` 和 `rules`。
+- 把 `bot.wasm` 复制为 `Bots/<名称>.wasm`，在遭遇战中给电脑席位选择这个 Bot。
+- 把副驾驶模块放到 `Copilots/<名称>.wasm`。对局允许自动操作时，副驾驶才能下达命令。
 
-项目里的 `vera.json` 写明模块的种类、入口、变量、通知和运行时，见 [SDK README](typescript/sdk/README.md) 和 [模板生成器 README](typescript/template/README.md)。
+## 示例
 
-### 构建 TypeScript 示例
-
-所有示例共用一个 `package.json`。从仓库根目录进入示例目录，首次运行时安装一次依赖即可。npm 会从本仓库安装 SDK。
+**[TypeScript](examples/typescript)**
 
 ```sh
 cd examples/typescript
@@ -107,32 +100,59 @@ npm install
 npm run build -- minimal-rules
 ```
 
-运行 `npm run build -- muster-field` 可同时构建玩法和界面模块。只构建界面时用 `npm run build -- muster-field/ui`。运行 `npm run build` 构建全部示例，运行 `npm run check` 检查所有示例的类型。
+将 `minimal-rules` 换成 `muster-field/ui` 可单独编译佣兵点兵场的界面。省略 `-- minimal-rules` 可构建全部示例。
 
-## C#
+**[C#](examples/csharp)**
 
-安装 .NET SDK 10 或更新版本及 .NET 10 运行时，然后构建示例。
+在仓库根目录运行。
 
 ```sh
 dotnet build examples/csharp/minimal-rules/Mod.slnx -c Release
 dotnet build examples/csharp/ui-ping/Mod.slnx -c Release
+dotnet build examples/csharp/seat-bot/Mod.slnx -c Release
 ```
 
-每个解决方案都在示例目录下生成 `build/rules.wasm` 和 `build/ui.wasm`。NetWasm.Sdk 版本统一在 `global.json` 中固定。新 Mod 可使用 `Vera20k.Templates` NuGet 包提供的 `vera-mod` .NET 模板，通过继承 `RulesModule` / `ClientModule` 实现生命周期。环境和模板命令见 [C# SDK README](csharp/README.md)。
+编译后的文件在各示例的 `build/` 目录下。`seat-bot` 只生成 `bot.wasm`。
 
-## 使用模块
+**[Rust](examples/rust)**
 
-| 模块 | 放进 Mod | 放进地图 | 独立目录 |
-| --- | --- | --- | --- |
-| `rules.wasm` | `Mods/<Mod>/rules.wasm`，和 mod 的 `mod.ini` 放在一起 | 写进地图文件，用游戏自带的 `asset wasm-embed` 工具 | — |
-| `ui.wasm` | `Mods/<Mod>/ui.wasm` | 还没有工具能写入 | `Copilots/<名称>.wasm`（玩家副驾驶：选项 → 扩展 → 副驾驶） |
-| `bot.wasm` | 不放进 Mod 或地图 | 不写入地图 | `Bots/<名称>.wasm`（遭遇战电脑 AI） |
+进入示例目录，运行 `cargo build --release`。
 
-打包、INI 触发、限制和调试见[指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md)。
+### 示例列表
+
+| 示例 | 效果 | 源码 |
+| --- | --- | --- |
+| 最小模块 | 每 15 帧给 0 号所属方增加 100 点资金，第 30 帧将局部变量 5 设为 1。 | [Rust](examples/rust/minimal-rules) · [TypeScript](examples/typescript/minimal-rules) · [C#](examples/csharp/minimal-rules) |
+| 击杀赏金 | 击杀美国大兵或动员兵可获得 200 点赏金。 | [Rust](examples/rust/tutorial-bounty) · [TypeScript](examples/typescript/tutorial-bounty) · [C#](examples/csharp/tutorial-bounty) |
+| 动作演示 | 用 `Super` 弹头打伤第一辆载具，再修好它并下令警戒。 | [Rust](examples/rust/actions-demo) · [TypeScript](examples/typescript/actions-demo) · [C#](examples/csharp/actions-demo) |
+| 临时火力加成 | 开局时让第一个物体的火力翻倍，30 帧后恢复。 | [Rust](examples/rust/modifier-vars) · [TypeScript](examples/typescript/modifier-vars) · [C#](examples/csharp/modifier-vars) |
+| 规则与命令 | 美国大兵的生命值翻倍。电脑控制的一辆载具向东移动两格。 | [Rust](examples/rust/orders-rules) · [TypeScript](examples/typescript/orders-rules) · [C#](examples/csharp/orders-rules) |
+| 受击触发器 | 每次触发 `TakeDamage` 时，在日志中记录伤害值。 | [Rust](examples/rust/panic-triggers) · [TypeScript](examples/typescript/panic-triggers) · [C#](examples/csharp/panic-triggers) |
+| 伤害减半 | 在 `TakeDamage` 回调中把本次伤害除以 2。 | [Rust](examples/rust/decide-damage) · [TypeScript](examples/typescript/decide-damage) · [C#](examples/csharp/decide-damage) |
+| 开火决策 | 美国大兵每次开火射出两发子弹，阵亡时不播放单位损失语音。 | [TypeScript](examples/typescript/decide-fire) · [C#](examples/csharp/decide-fire) |
+| 遭遇战试玩 | 人类玩家每 30 秒获得 1000 点资金，手下的美国大兵、动员兵、灰熊和犀牛坦克只受一半伤害。 | [Rust](examples/rust/playtest) · [TypeScript](examples/typescript/playtest) · [C#](examples/csharp/playtest) |
+| 老兵之怒 | 单位击杀第三个目标时晋升。坦克重伤后短暂获得额外护甲。 | [Rust](examples/rust/veteran-fury) · [TypeScript](examples/typescript/veteran-fury) · [C#](examples/csharp/veteran-fury) |
+| 攻城学说 | 防御建筑生命值翻倍，重型坦克和超级武器分别在第 5、10 分钟解锁。 | [Rust](examples/rust/siege-doctrine) · [TypeScript](examples/typescript/siege-doctrine) · [C#](examples/csharp/siege-doctrine) |
+| 流星风暴 | 每 45 秒在矿区降下一场流星雨。 | [Rust](examples/rust/meteor-storm) · [TypeScript](examples/typescript/meteor-storm) · [C#](examples/csharp/meteor-storm) |
+| 触发器实验室 | 美国大兵首次开火或乘客登车时，消息栏会显示提示。 | [Rust](examples/rust/trigger-lab) · [TypeScript](examples/typescript/trigger-lab) · [C#](examples/csharp/trigger-lab) |
+| 接口测试 | 每项检查首次通过时，在日志中输出 `DEMO-OK` 和检查项名称。 | [Rust](examples/rust/control-bench) · [TypeScript](examples/typescript/control-bench) · [C#](examples/csharp/control-bench) |
+| 军校 | 步兵进驻 INI 中指定的军校后晋升。 | [Rust](examples/rust/ini-academy) · [TypeScript](examples/typescript/ini-academy) · [C#](examples/csharp/ini-academy) |
+| INI 光环 | 在 INI 中设置光环半径、作用对象和属性加成。 | [Rust](examples/rust/ini-aura) · [TypeScript](examples/typescript/ini-aura) · [C#](examples/csharp/ini-aura) |
+| INI 计数器 | 苏军有雷达站时，每训练 3 名动员兵就送一辆犀牛坦克。 | [Rust](examples/rust/ini-counter) · [TypeScript](examples/typescript/ini-counter) · [C#](examples/csharp/ini-counter) |
+| 护盾 | 给单位加护盾，在 INI 中设置护盾强度和恢复延迟。 | [Rust](examples/rust/ini-shield) · [TypeScript](examples/typescript/ini-shield) · [C#](examples/csharp/ini-shield) |
+| 接管电脑玩家 | 替电脑玩家建造基地、生产部队并发起进攻。 | [Rust](examples/rust/ai-takeover) · [TypeScript](examples/typescript/ai-takeover) · [C#](examples/csharp/ai-takeover) |
+| 独立 Bot | 指挥盟军或苏军展开基地车、采矿、造兵和进攻。 | [C#](examples/csharp/seat-bot) |
+| 生产控制 | 在侧边栏切换即时生产，或取消生产所需的前置条件。 | [Rust](examples/rust/house-control) · [C#](examples/csharp/house-control) |
+| 购买援军 | 点击按钮支付 2000 点资金，犀牛坦克随即出现在路径点 3。 | [Rust](examples/rust/ui-reinforcements) · [TypeScript](examples/typescript/ui-reinforcements) · [C#](examples/csharp/ui-reinforcements) |
+| 模块通信 | 界面发送 `Ping`，模拟模块给发送者增加 1 点资金并回复 `Pong`。 | [Rust](examples/rust/ui-ping) · [TypeScript](examples/typescript/ui-ping) · [C#](examples/csharp/ui-ping) |
+| 击杀星级 | 在单位上方显示击杀数和等级，每击杀两个目标升一级，最高 10 级。 | [TypeScript](examples/typescript/kill-stars) · [C#](examples/csharp/kill-stars) |
+| 佣兵点兵场 | 招募佣兵，合并三个相同的单位，迎战一波波敌军。 | [Rust](examples/rust/muster-field) · [TypeScript](examples/typescript/muster-field) · [C#](examples/csharp/muster-field) |
+| AutoPlay Bot | 根据当前规则判断能造哪些建筑、能训练哪些部队。 | [Rust](examples/rust/autoplay-bot) |
+| AutoPlay 副驾驶 | 可单独开启自动建设、训练或作战。已编队的单位仍由玩家控制。 | [Rust](examples/rust/autoplay-copilot) |
 
 ## 测试
 
-在本仓库根目录运行 SDK 和生成器测试。
+在仓库根目录运行 TypeScript 测试。
 
 ```sh
 npm ci --prefix typescript/sdk
@@ -141,15 +161,13 @@ npm ci --prefix typescript/template
 npm test --prefix typescript/template
 ```
 
-SDK 测试会构建所有 TypeScript 示例，检查类型和模块加载规则。生成器测试覆盖交互提示、模板选择和目录检查。要在引擎中运行构建好的模块，请参阅 [SDK README](typescript/sdk/README.md#tests)。
+[引擎测试](typescript/sdk/README.md#tests) · [C# 测试](csharp/tests/README.md)
 
 ## 文档
 
-文档在 vera20k 仓库里。旧文档里的 `sdk/rust/` 和 `sdk/typescript/` 分别对应本仓库的 `rust/` 和 `typescript/sdk/`。
-
 | 文档 | 中文 | English |
 | --- | --- | --- |
-| 指南：功能、打包、限制 | [指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md) | [guide](https://github.com/YuriPlanet/vera20k/blob/main/docs/en/wasm-modules/guide.md) |
+| 模块指南 | [指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md) | [guide](https://github.com/YuriPlanet/vera20k/blob/main/docs/en/wasm-modules/guide.md) |
 | Rust 教程（`rules.wasm`） | [Rust 教程](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/rust-tutorial.md) | [rust-tutorial](https://github.com/YuriPlanet/vera20k/blob/main/docs/en/wasm-modules/rust-tutorial.md) |
 | Rust 客户端模块教程（`ui.wasm`） | [Rust 客户端教程](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/rust-ui-tutorial.md) | [rust-ui-tutorial](https://github.com/YuriPlanet/vera20k/blob/main/docs/en/wasm-modules/rust-ui-tutorial.md) |
 | Rust SDK 参考 | [Rust SDK 参考](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/rust-sdk.md) | [rust-sdk](https://github.com/YuriPlanet/vera20k/blob/main/docs/en/wasm-modules/rust-sdk.md) |
