@@ -1,0 +1,13 @@
+{
+  "name": "vera20k-typescript-examples",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "check": "node scripts/build.js --generate && tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@vera20k/sdk": "file:../../typescript/sdk",
+    "typescript": "5.9.3"
+  }
+}

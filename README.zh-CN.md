@@ -4,12 +4,13 @@
 
 [VERA20K](https://github.com/YuriPlanet/vera20k) Wasm 扩展模块的 SDK 和示例模块。
 
-Mod 或地图可以带两种 WebAssembly 模块：
+Mod、地图或独立 Bot 席位可以带三种 WebAssembly 模块：
 
 - **`rules.wasm`，模拟模块**：在每个玩家的机器上随对局同步运行。它读取游戏状态、响应事件，并且只通过游戏自己的规则改变游戏：动作、属性写入、修正值、单位任务、电脑所属方的命令和触发动作。
 - **`ui.wasm`，客户端模块**：只在本机运行，每画一帧运行一次。它往对局界面里加按钮、文字、图片和进度条，移动镜头，并向自己的模拟模块发送请求。
+- **`bot.wasm`，独立 Bot 模块**：作为 `Bots/` 席位里的电脑 AI 运行，使用分配给自己的模拟接口，不能运行 Mod 或地图的 `on_rules` 阶段。
 
-两种模块都运行在沙箱里，没有文件、网络和时钟。引擎和设计（[RFC 0001](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/rfcs/0001-wasm-extension-modules.md)）在 vera20k 仓库；本仓库放的是写模块要用的东西。
+三种模块都运行在沙箱里，没有文件、网络和时钟。引擎和设计（[RFC 0001](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/rfcs/0001-wasm-extension-modules.md)）在 vera20k 仓库；本仓库放的是写模块要用的东西。
 
 接口还是预览版：1.0 之前名字和编号还可能改。模块需要更新的接口时，游戏会告诉玩家。
 
@@ -18,7 +19,8 @@ Mod 或地图可以带两种 WebAssembly 模块：
 | 路径 | 内容 |
 | --- | --- |
 | [`rust/vera20k-sdk/`](rust/vera20k-sdk) | Rust SDK（`no_std` crate） |
-| [`typescript/`](typescript) | TypeScript（AssemblyScript）SDK `@vera20k/sdk`，带 `vera20k` 构建命令和项目模板（[README](typescript/README.md)） |
+| [`typescript/sdk/`](typescript/sdk) | TypeScript（AssemblyScript）npm SDK `@vera20k/sdk`（[README](typescript/sdk/README.md)） |
+| [`typescript/template/`](typescript/template) | 独立的 `create-vera20k` npm 项目生成器和模板（[README](typescript/template/README.md)） |
 | [`csharp/`](csharp) | C# SDK、NetWasm 构建集成和 `dotnet new` Mod 模板（[README](csharp/README.md)） |
 | [`examples/rust/`](examples/rust) | Rust 示例模块 |
 | [`examples/typescript/`](examples/typescript) | 这些示例的 TypeScript 版本 |
@@ -76,17 +78,36 @@ vera20k-sdk = { path = "<本仓库路径>/rust/vera20k-sdk" }
 
 ## TypeScript
 
-SDK 用 AssemblyScript 0.28.20 把 TypeScript 预先编译成 Wasm，游戏里不会出现 TypeScript。需要 Node.js。这个包还没发布到 npm，从本仓库的克隆里用：
+SDK 用 AssemblyScript 0.28.20 把 TypeScript 编译成 Wasm。请使用 Node.js 20.5.0 及以上版本和 npm 10 及以上版本，在准备存放项目的目录里运行生成器。
 
 ```sh
-cd typescript && npm install && cd ..
-node typescript/bin/vera20k.js init my-module   # 客户端模块：init my-ui --ui
-cd my-module
-npm install
-npm run build                                   # 生成 build/rules.wasm
+npm create vera20k@latest
 ```
 
-项目里的 `vera.json` 写明模块的种类、入口、变量、通知和运行时，见 [typescript/README.md](typescript/README.md)。
+先输入项目名，或直接按回车使用默认名称 `vera20k-project`。然后用 ↑/↓ 选择 `rules`、`ui` 或 `bot`，按回车确认。
+
+```sh
+cd vera20k-project  # 如果输入了其他项目名，请替换为对应目录
+npm install
+npm run check
+npm run build
+```
+
+根据所选模板，构建会生成 `build/rules.wasm`、`build/ui.wasm` 或 `build/bot.wasm`。也可以直接指定项目名和模板，例如 `npm create vera20k@latest my-ui -- --kind ui`。在非交互环境中，省略的项目名和模板分别默认为 `vera20k-project` 和 `rules`。
+
+项目里的 `vera.json` 写明模块的种类、入口、变量、通知和运行时，见 [SDK README](typescript/sdk/README.md) 和 [模板生成器 README](typescript/template/README.md)。
+
+### 构建 TypeScript 示例
+
+所有示例共用一个 `package.json`。从仓库根目录进入示例目录，首次运行时安装一次依赖即可。npm 会从本仓库安装 SDK。
+
+```sh
+cd examples/typescript
+npm install
+npm run build -- minimal-rules
+```
+
+运行 `npm run build -- muster-field` 可同时构建玩法和界面模块。只构建界面时用 `npm run build -- muster-field/ui`。运行 `npm run build` 构建全部示例，运行 `npm run check` 检查所有示例的类型。
 
 ## C#
 
@@ -103,22 +124,28 @@ dotnet build examples/csharp/ui-ping/Mod.slnx -c Release
 
 | 模块 | 放进 Mod | 放进地图 | 独立目录 |
 | --- | --- | --- | --- |
-| `rules.wasm` | `Mods/<Mod>/rules.wasm`，和 mod 的 `mod.ini` 放在一起 | 写进地图文件，用游戏自带的 `asset wasm-embed` 工具 | `Bots/<名称>.wasm`（遭遇战电脑 AI） |
+| `rules.wasm` | `Mods/<Mod>/rules.wasm`，和 mod 的 `mod.ini` 放在一起 | 写进地图文件，用游戏自带的 `asset wasm-embed` 工具 | — |
 | `ui.wasm` | `Mods/<Mod>/ui.wasm` | 还没有工具能写入 | `Copilots/<名称>.wasm`（玩家副驾驶：选项 → 扩展 → 副驾驶） |
+| `bot.wasm` | 不放进 Mod 或地图 | 不写入地图 | `Bots/<名称>.wasm`（遭遇战电脑 AI） |
 
 打包、INI 触发、限制和调试见[指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md)。
 
 ## 测试
 
+在本仓库根目录运行 SDK 和生成器测试。
+
 ```sh
-cd typescript && npm install && npm test
+npm ci --prefix typescript/sdk
+npm test --prefix typescript/sdk
+npm ci --prefix typescript/template
+npm test --prefix typescript/template
 ```
 
-`npm test` 构建所有 TypeScript 示例，用 `tsc` 做类型检查，并按引擎的加载规则（不需要引擎就能查的部分）检查每个模块。vera20k 自己的测试会运行构建好的模块，命令见 [typescript/README.md](typescript/README.md#tests)。
+SDK 测试会构建所有 TypeScript 示例，检查类型和模块加载规则。生成器测试覆盖交互提示、模板选择和目录检查。要在引擎中运行构建好的模块，请参阅 [SDK README](typescript/sdk/README.md#tests)。
 
 ## 文档
 
-文档在 vera20k 仓库里。写文档时 SDK 还在 vera20k 的 `sdk/` 目录下，所以文档里的 `sdk/rust/` 和 `sdk/typescript/` 就是本仓库的 `rust/` 和 `typescript/`。
+文档在 vera20k 仓库里。旧文档里的 `sdk/rust/` 和 `sdk/typescript/` 分别对应本仓库的 `rust/` 和 `typescript/sdk/`。
 
 | 文档 | 中文 | English |
 | --- | --- | --- |

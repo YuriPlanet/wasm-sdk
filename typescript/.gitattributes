@@ -1,0 +1,3 @@
+# Keep the executable shebangs valid when packing on Windows.
+sdk/bin/vera20k.js text eol=lf
+template/bin/create-vera20k.js text eol=lf

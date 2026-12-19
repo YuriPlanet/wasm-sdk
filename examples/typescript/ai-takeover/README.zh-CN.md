@@ -15,12 +15,15 @@
 
 ## 构建
 
+从仓库根目录进入 `examples/typescript`。所有 TypeScript 示例共用一套依赖，首次构建时运行一次 `npm install` 即可。
+
 ```sh
-cd typescript && npm install
-node bin/vera20k.js build ../examples/typescript/ai-takeover
+cd examples/typescript
+npm install
+npm run build -- ai-takeover
 ```
 
-得到 `build/rules.wasm`（TypeScript 写的，和 Rust 版 `examples/rust/ai-takeover` 行为相同），和 `mod.ini`、`rulesmd.ini` 一起放进 mod 文件夹（见 [Wasm 模块指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md)）。mod 的 `rulesmd.ini` 会整个替换原版，所以要把 `[VeraWasm]` 一节加进一份完整副本里。
+把示例目录下的 `build/rules.wasm` 和 `mod.ini`、`rulesmd.ini` 一起放进 mod 文件夹（见 [Wasm 模块指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md)）。这个 TypeScript 示例与 Rust 版 `examples/rust/ai-takeover` 行为相同。mod 的 `rulesmd.ini` 会整个替换原版，所以要把 `[VeraWasm]` 一节加进一份完整副本里。
 
 ## 怎么玩
 

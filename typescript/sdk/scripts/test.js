@@ -14,23 +14,12 @@ import { execFileSync } from "node:child_process";
 import asc from "assemblyscript/asc";
 import { build, generate } from "../bin/vera20k.js";
 import { compile } from "../bin/build-core.js";
+import { projects } from "../../../examples/typescript/scripts/projects.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // The examples sit outside the package, under the repository's `examples/`,
 // which splits them by language: `examples/typescript/` here, `examples/rust/`.
-const examples = resolve(root, "..", "examples", "typescript");
-
-/** Every project directory (one with a `src/`) below `examples/`. */
-function projects(dir) {
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name);
-    if (!statSync(path).isDirectory() || name === "node_modules" || name === "build") continue;
-    if (existsSync(join(path, "src"))) out.push(path);
-    else out.push(...projects(path));
-  }
-  return out;
-}
+const examples = resolve(root, "..", "..", "examples", "typescript");
 
 function hasStartSection(bytes) {
   // Walk the sections: id 8 is `start`.
@@ -193,6 +182,50 @@ for (const dir of projects(examples)) {
   assert.ok(clientImps.every((i) => i.module === "vera:client@1.0"), JSON.stringify(clientImps));
   assert.ok(clientImps.some((i) => i.name === "client_budget_left"), JSON.stringify(clientImps));
   assert.ok(clientImps.some((i) => i.name === "client_rules_get"), JSON.stringify(clientImps));
+
+  const bot = await compile(asc, {
+    files: {
+      "vera.json": JSON.stringify({ kind: "bot" }),
+      "src/index.ts": [
+        'import { Every, budgetLeft, onFrame, onRules, onScenarioStart } from "@vera20k/sdk";',
+        "onScenarioStart((): void => {});",
+        "onRules((): void => {});",
+        "onFrame(new Every(15), (): void => { if (budgetLeft() < 1000) return; });",
+      ].join("\n"),
+    },
+    sdk: sdkFile,
+  });
+  assert.equal(bot.ok, true, JSON.stringify(bot.errors));
+  const botModule = new WebAssembly.Module(bot.wasm);
+  const botExports = WebAssembly.Module.exports(botModule).map((e) => e.name);
+  assert.ok(botExports.includes("vera_init"), JSON.stringify(botExports));
+  assert.ok(botExports.includes("on_frame"), JSON.stringify(botExports));
+  assert.ok(!botExports.includes("on_rules"), JSON.stringify(botExports));
+  const botImps = WebAssembly.Module.imports(botModule);
+  assert.ok(botImps.every((i) => i.module === "vera:sim@1.0"), JSON.stringify(botImps));
+  const botRules = await compile(asc, {
+    files: {
+      "vera.json": JSON.stringify({ kind: "bot" }),
+      "src/index.ts": "export function on_rules(): void {}",
+    },
+    sdk: sdkFile,
+  });
+  assert.equal(botRules.ok, false);
+  assert.match(botRules.errors[0].message, /bot modules cannot export on_rules/);
+  for (const kind of [["bot"], "constructor"]) {
+    const invalid = await compile(asc, { files: { "vera.json": JSON.stringify({ kind }) }, sdk: sdkFile });
+    assert.equal(invalid.ok, false);
+    assert.match(invalid.errors[0].message, /kind must be/);
+  }
+  const botVars = await compile(asc, {
+    files: {
+      "vera.json": JSON.stringify({ kind: "bot", vars: [{ name: "Forbidden", scope: "global" }] }),
+      "src/index.ts": "",
+    },
+    sdk: sdkFile,
+  });
+  assert.equal(botVars.ok, false);
+  assert.match(botVars.errors[0].message, /bot modules cannot declare vars/);
 }
 
 // A compiler run can succeed before the SDK rejects its metadata. A game or
@@ -236,7 +269,8 @@ try {
 }
 
 try {
-  execFileSync(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", examples], { stdio: "inherit" });
+  // Test the SDK checkout even when the examples have a different SDK installed.
+  execFileSync(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", join(examples, "tsconfig.sdk.json")], { stdio: "inherit" });
 } catch {
   failed++;
   console.error("FAIL tsc -p examples");

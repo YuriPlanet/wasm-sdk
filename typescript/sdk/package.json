@@ -1,0 +1,52 @@
+{
+  "name": "@vera20k/sdk",
+  "version": "0.2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "TypeScript (AssemblyScript) SDK and build tools for VERA20K Wasm modules",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20",
+    "npm": ">=10"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YuriPlanet/wasm-sdk.git",
+    "directory": "typescript/sdk"
+  },
+  "homepage": "https://github.com/YuriPlanet/wasm-sdk/tree/main/typescript/sdk",
+  "bugs": {
+    "url": "https://github.com/YuriPlanet/wasm-sdk/issues"
+  },
+  "keywords": [
+    "vera20k",
+    "wasm",
+    "assemblyscript",
+    "sdk"
+  ],
+  "types": "index.ts",
+  "bin": {
+    "vera20k": "bin/vera20k.js"
+  },
+  "files": [
+    "assembly",
+    "index.ts",
+    "client.ts",
+    "bin",
+    "tsconfig.base.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "assemblyscript": "0.28.20"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "tables": "node scripts/tables.js",
+    "test": "node scripts/test.js"
+  }
+}

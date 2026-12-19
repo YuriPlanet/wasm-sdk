@@ -1,15 +1,43 @@
 {
-  "name": "my-module",
+  "name": "create-vera20k",
   "version": "0.1.0",
-  "private": true,
+  "description": "Create a VERA20K TypeScript module project",
   "type": "module",
-  "scripts": {
-    "build": "vera20k build",
-    "watch": "vera20k watch",
-    "check": "vera20k generate && tsc --noEmit -p ."
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.5.0"
   },
-  "devDependencies": {
-    "@vera20k/sdk": "0.1.0",
-    "typescript": "5.9.3"
+  "bin": {
+    "create-vera20k": "bin/create-vera20k.js"
+  },
+  "files": [
+    "bin",
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YuriPlanet/wasm-sdk.git",
+    "directory": "typescript/template"
+  },
+  "homepage": "https://github.com/YuriPlanet/wasm-sdk/tree/main/typescript/template",
+  "bugs": {
+    "url": "https://github.com/YuriPlanet/wasm-sdk/issues"
+  },
+  "keywords": [
+    "vera20k",
+    "create",
+    "template",
+    "wasm",
+    "assemblyscript"
+  ],
+  "dependencies": {
+    "@inquirer/input": "^4.3.1",
+    "@inquirer/select": "^4.4.2",
+    "commander": "^14.0.3"
+  },
+  "scripts": {
+    "test": "node --test"
   }
 }

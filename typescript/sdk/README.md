@@ -1,21 +1,42 @@
 # @vera20k/sdk — TypeScript SDK for Wasm modules
 
-Write VERA20K simulation modules (`rules.wasm`) and client modules (`ui.wasm`) in TypeScript. The SDK compiles them to Wasm ahead of time with [AssemblyScript](https://www.assemblyscript.org), pinned to exactly 0.28.20, as RFC 0001 section 5a specifies. The game loads the compiled module like any other. TypeScript never reaches the game.
+Write VERA20K simulation modules (`rules.wasm`), client modules (`ui.wasm`) and independent bot modules (`bot.wasm`) in TypeScript. The SDK compiles them to Wasm ahead of time with [AssemblyScript](https://www.assemblyscript.org), pinned to exactly 0.28.20, as RFC 0001 section 5a specifies. The game loads the compiled module like any other. TypeScript never reaches the game.
 
 It has the same capabilities as the Rust SDK (`rust/vera20k-sdk`), under TypeScript names. The property, event and action tables, and the event and decision views, are generated from the Rust SDK (`npm run tables`). An engine test checks the property table against the engine's own.
 
-## Start a module
+## Create a module
+
+Use Node.js 20.5.0 or later and npm 10 or later. Run the generator in the directory where you want to create your project.
 
 ```sh
-# from a checkout of the repository (the package is not published yet):
-cd typescript && npm install && cd -
-node typescript/bin/vera20k.js init my-module   # or: init my-ui --ui
-cd my-module
-npm install
-npm run build                     # build/rules.wasm
-npm run check                     # vera20k generate, then tsc
-npm run watch                     # rebuild on save
+npm create vera20k@latest
 ```
+
+Enter a project name or press Enter to accept `vera20k-project`. Use ↑/↓ to choose `rules`, `ui` or `bot` and press Enter. Then install the dependencies and build the module.
+
+```sh
+cd vera20k-project  # Replace this with the name you entered.
+npm install
+npm run check
+npm run build
+```
+
+The build produces `build/rules.wasm`, `build/ui.wasm` or `build/bot.wasm`. Run `npm run watch` to rebuild on save.
+
+Pass a project name, `--kind` or both to skip the corresponding prompts. For example, `npm create vera20k@latest my-bot -- --kind bot` creates a bot directly. The `--ui` and `--bot` aliases are also available. In a non-interactive terminal, omitted values default to `vera20k-project` and `rules`.
+
+A bot builds to `build/bot.wasm` and uses the simulation SDK. The engine skips the rules phase for bots. The SDK omits the `onRules` hook and rejects `vars` declarations and explicit `on_rules` exports.
+
+## Add the SDK to an existing project
+
+The templates already include the SDK. To add it to an existing AssemblyScript module, run these commands in the project directory.
+
+```sh
+npm install -D @vera20k/sdk
+npx vera20k build
+```
+
+The default entry is `src/index.ts`. This example `rules` module pays a bounty for kills of `E1` units.
 
 ```ts
 import { Action, Event, KilledEvent, NO_HANDLE, Rules, Status, Techno, Trigger,
@@ -93,19 +114,37 @@ The code is AssemblyScript-compatible TypeScript. Both `tsc` and the compiler ac
 | --- | --- |
 | `assembly/` | The SDK: `core.ts` (calls, references, actions, search, orders), `triggers.ts`, `records.ts`, `vars.ts`, `exports.ts`, `client/` |
 | `assembly/generated/` | Tables and views generated from the Rust SDK |
-| `bin/vera20k.js` | `init`, `build`, `watch` |
+| `bin/vera20k.js` | `build`, `watch`, `generate` |
 | `bin/build-core.js` | What `build` does without Node: `vera.json`, the generated files, the compiler run and checks, the custom sections; `compile` builds from memory |
 | `bin/transform.js` | The compiler transform: named actions and the exports to keep |
-| `../examples/typescript/` | Ports of the Rust examples (`../examples/rust/`); `npx tsc -p ../examples/typescript` checks them all |
-| `template/` | The project `vera20k init` copies |
+| `../template/` | Separate `create-vera20k` npm project generator and starter template |
+| `../../examples/typescript/` | TypeScript examples with one shared npm project |
+
+## Build examples from this repository
+
+Start at the repository root. All examples share one installation of the SDK from this checkout.
+
+```sh
+cd examples/typescript
+npm install
+npm run build -- minimal-rules
+```
+
+Use `npm run build -- muster-field` for both modules or `npm run build -- muster-field/ui` for just the UI. Run `npm run build` to build every example. Run `npm run check` to generate bindings and type-check all examples. After changing the SDK source, run `npm ci` here to refresh the installed copy.
 
 ## Tests
 
-`npm test` builds every example, type-checks them, and checks each module's imports and sections. The engine runs the built examples when the test environment names them:
+From the repository root, run the SDK tests to build and type-check every example and check each module's imports and sections.
 
 ```sh
-cd typescript && npm install && npm test
-E=$PWD/../examples/typescript
+npm ci --prefix typescript/sdk
+npm test --prefix typescript/sdk
+```
+
+To test the built examples in the engine, start in the same repository root and set the paths to your engine checkout and game installation.
+
+```sh
+E=$PWD/examples/typescript
 cd <vera20k checkout>
 VERA20K_TEST_RULES_WASM=$E/minimal-rules/build/rules.wasm \
 VERA20K_TEST_DECIDE_WASM=$E/decide-damage/build/rules.wasm \

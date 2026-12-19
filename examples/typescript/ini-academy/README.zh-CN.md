@@ -47,11 +47,14 @@ Repeat=Repeating
 
 ## 构建
 
+从仓库根目录进入 `examples/typescript`。所有 TypeScript 示例共用一套依赖，首次构建时运行一次 `npm install` 即可。
+
 ```sh
-cd typescript && npm install
-node bin/vera20k.js build ../examples/typescript/ini-academy
+cd examples/typescript
+npm install
+npm run build -- ini-academy
 ```
 
-得到 `build/rules.wasm`（TypeScript 写的，和 Rust 版 `examples/rust/ini-academy` 行为相同），和 `mod.ini`、`rulesmd.ini` 一起放进 mod 文件夹（见 [Wasm 模块指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md)）。
+把示例目录下的 `build/rules.wasm` 和 `mod.ini`、`rulesmd.ini` 一起放进 mod 文件夹（见 [Wasm 模块指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md)）。这个 TypeScript 示例与 Rust 版 `examples/rust/ini-academy` 行为相同。
 
 无人操作时，模块会在玩家基地附近放一座战斗碉堡和几个步兵，命令他们进驻，每个功能第一次生效时在日志里写一行 `DEMO-OK …`，供引擎测试 `ini_demo_mods_reach_their_marks` 检查。

@@ -16,10 +16,17 @@
 这是 Rust 版 `examples/rust/control-bench` 的 TypeScript（AssemblyScript）移植：同样的标记、
 同样的日志行，引擎测试可以直接跑这个构建。
 
+从 SDK 仓库根目录进入 `examples/typescript`。所有 TypeScript 示例共用一套依赖，首次构建时运行一次 `npm install` 即可。
+
 ```sh
-cd typescript && npm install
-node bin/vera20k.js build ../examples/typescript/control-bench   # ../examples/typescript/control-bench/build/rules.wasm
-# 在引擎仓库根目录：
+cd examples/typescript
+npm install
+npm run build -- control-bench
+```
+
+构建产物位于 `control-bench/build/rules.wasm`。切换到引擎仓库根目录，替换以下命令中的 SDK 仓库路径和游戏路径后再运行测试。
+
+```sh
 VERA20K_TEST_CONTROL_BENCH=<本仓库目录>/examples/typescript/control-bench/build/rules.wasm \
 RA2_DIR=<原版目录> python3 -m tools.cargo_run -- test --locked -p vera20k-core --lib \
   control_bench_reaches_every_mark -- --nocapture

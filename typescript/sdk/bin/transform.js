@@ -52,7 +52,10 @@ export default class VeraTransform extends Transform {
       if (!isExports(source)) continue;
       for (const statement of source.statements) {
         const name = statement.name?.text;
-        if (name && NEEDS[name] && !state.found.uses.has(name)) statement.flags &= ~2; // CommonFlags.Export
+        if (name && NEEDS[name] &&
+            (state.kind === "bot" && name === "on_rules" || !state.found.uses.has(name))) {
+          statement.flags &= ~2; // CommonFlags.Export
+        }
       }
     }
   }

@@ -1,7 +1,7 @@
 // Types of build-core.js, for TypeScript callers of `compile` (a browser build).
 
-/** A module's kind: a simulation module (rules.wasm) or a client module (ui.wasm). */
-export type ModuleKind = "rules" | "ui";
+/** A module's kind: a simulation module (rules.wasm), client module (ui.wasm) or independent bot (bot.wasm). */
+export type ModuleKind = "rules" | "ui" | "bot";
 
 /** One `vars` entry of vera.json. */
 export interface VarDeclaration {

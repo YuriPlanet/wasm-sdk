@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // `vera20k build` and `vera20k watch`: compile a TypeScript module to
-// `rules.wasm` or `ui.wasm` with the pinned AssemblyScript, as RFC 0001
+// `rules.wasm`, `ui.wasm` or `bot.wasm` with the pinned AssemblyScript, as RFC 0001
 // section 5a asks of the SDK's build command:
 //
 // - top-level code becomes the `vera_init` / `client_init` export, never a
@@ -14,12 +14,11 @@
 //   from the `namedAction("Name", fn)` literals, `vera.vars` and
 //   `vera.notify` from `vera.json`, and `vera.delivery`.
 //
-// Usage: vera20k init <dir> [--ui]
-//        vera20k build [project dir] [--out file] [--debug]
+// Usage: vera20k build [project dir] [--out file] [--debug]
 //        vera20k watch [project dir] [--out file] [--debug]
 //        vera20k generate [project dir]   (src/generated/ only, for tsc)
 
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, watch, symlinkSync, rmSync, cpSync, readdirSync, renameSync, realpathSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, watch, symlinkSync, rmSync, renameSync, realpathSync } from "node:fs";
 import { dirname, join, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -112,32 +111,6 @@ export async function build(dir, options = {}) {
   return out;
 }
 
-// ----------------------------------------------------------------- Init
-
-/** A new project in `dir` from the SDK's template; `ui` makes a client module. */
-export function init(dir, ui) {
-  dir = resolve(dir);
-  if (existsSync(dir) && readdirSync(dir).length) fail(`${dir} is not empty`);
-  cpSync(join(SDK, "template"), dir, { recursive: true });
-  renameSync(join(dir, "gitignore"), join(dir, ".gitignore"));
-  const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-  pkg.name = dir.split(/[\\/]/).pop().toLowerCase().replace(/[^a-z0-9-]/g, "-");
-  // An SDK run from a checkout rather than installed from a registry: depend
-  // on that checkout.
-  if (!SDK.split(/[\\/]/).includes("node_modules")) pkg.devDependencies["@vera20k/sdk"] = `file:${SDK}`;
-  writeFileSync(join(dir, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
-  if (ui) {
-    const config = JSON.parse(readFileSync(join(dir, "vera.json"), "utf8"));
-    config.kind = "ui";
-    delete config.vars;
-    delete config.notify;
-    writeFileSync(join(dir, "vera.json"), JSON.stringify(config, null, 2) + "\n");
-    writeFileSync(join(dir, "src/index.ts"), 'import { Client, onStart } from "@vera20k/sdk/client";\n\n' +
-      "// Runs once when the match interface is ready.\nonStart((): void => {\n  Client.log(\"Hello from my first client module!\");\n});\n");
-  }
-  console.log(`created ${dir}: npm install, then npm run build`);
-}
-
 // ------------------------------------------------------------------ CLI
 
 async function main(argv) {
@@ -159,15 +132,7 @@ async function main(argv) {
       return false;
     }
   };
-  if (command === "init") {
-    try {
-      init(rest.find((a) => !a.startsWith("--")) ?? fail("usage: vera20k init <dir> [--ui]"), rest.includes("--ui"));
-    } catch (error) {
-      if (!error.vera) throw error;
-      console.error(`vera20k: ${error.message}`);
-      process.exitCode = 1;
-    }
-  } else if (command === "generate") {
+  if (command === "generate") {
     try {
       generate(dir);
     } catch (error) {
@@ -189,7 +154,7 @@ async function main(argv) {
     });
     watch(join(resolve(dir), "vera.json"), () => { clearTimeout(timer); timer = setTimeout(run, 100); });
   } else {
-    console.log("usage: vera20k init <dir> [--ui]\n       vera20k build [dir] [--out file] [--debug]\n       vera20k watch [dir] [--out file] [--debug]\n       vera20k generate [dir]");
+    console.log("usage: vera20k build [dir] [--out file] [--debug]\n       vera20k watch [dir] [--out file] [--debug]\n       vera20k generate [dir]");
     process.exitCode = command ? 1 : 0;
   }
 }

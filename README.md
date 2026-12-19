@@ -4,12 +4,13 @@
 
 SDKs and example modules for [VERA20K](https://github.com/YuriPlanet/vera20k)'s Wasm extension modules.
 
-A mod or a map can carry two kinds of WebAssembly module:
+A mod, map or standalone bot slot can carry three kinds of WebAssembly module:
 
 - **`rules.wasm`, a simulation module**, runs inside the match on every player's machine, in step. It reads the game, reacts to events and changes the game through its own rules: actions, property writes, modifiers, missions, orders and trigger actions.
 - **`ui.wasm`, a client module**, runs only on the local machine, once per drawn frame. It adds buttons, texts, pictures and bars to the match interface, moves the camera and sends requests to its simulation module.
+- **`bot.wasm`, an independent bot module**, runs as the computer-seat AI in a standalone `Bots/` slot. It uses the simulation API for its assigned seat and cannot run the mod or map `on_rules` phase.
 
-Both run in a sandbox with no files, no network and no clock. The engine and the design ([RFC 0001](https://github.com/YuriPlanet/vera20k/blob/main/docs/en/rfcs/0001-wasm-extension-modules.md)) live in the vera20k repository; this repository holds what module authors build with.
+All three run in a sandbox with no files, no network and no clock. The engine and the design ([RFC 0001](https://github.com/YuriPlanet/vera20k/blob/main/docs/en/rfcs/0001-wasm-extension-modules.md)) live in the vera20k repository; this repository holds what module authors build with.
 
 The API is a preview: names and numbers may still change before version 1. The game tells a player when a module needs a newer API.
 
@@ -18,7 +19,8 @@ The API is a preview: names and numbers may still change before version 1. The g
 | Path | Contents |
 | --- | --- |
 | [`rust/vera20k-sdk/`](rust/vera20k-sdk) | The Rust SDK (`no_std` crate) |
-| [`typescript/`](typescript) | The TypeScript (AssemblyScript) SDK `@vera20k/sdk`, with the `vera20k` build command and a project template ([README](typescript/README.md)) |
+| [`typescript/sdk/`](typescript/sdk) | The TypeScript (AssemblyScript) npm SDK `@vera20k/sdk` ([README](typescript/sdk/README.md)) |
+| [`typescript/template/`](typescript/template) | The separate `create-vera20k` npm project generator and starter templates ([README](typescript/template/README.md)) |
 | [`csharp/`](csharp) | The C# SDK, NetWasm build integration and a `dotnet new` Mod template ([README](csharp/README.md)) |
 | [`examples/rust/`](examples/rust) | Example modules in Rust |
 | [`examples/typescript/`](examples/typescript) | TypeScript ports of the Rust examples |
@@ -76,17 +78,36 @@ vera20k-sdk = { path = "<path to this repository>/rust/vera20k-sdk" }
 
 ## TypeScript
 
-The SDK compiles TypeScript to Wasm ahead of time with AssemblyScript 0.28.20; TypeScript never reaches the game. It needs Node.js. The package is not on npm yet, so use it from a clone of this repository:
+The SDK uses AssemblyScript 0.28.20 to compile TypeScript to Wasm. Use Node.js 20.5.0 or later and npm 10 or later. Run the generator in the directory where you want to create your project.
 
 ```sh
-cd typescript && npm install && cd ..
-node typescript/bin/vera20k.js init my-module   # or: init my-ui --ui
-cd my-module
-npm install
-npm run build                                   # build/rules.wasm
+npm create vera20k@latest
 ```
 
-`vera.json` in the project names the module's kind, entry, variables, notifications and runtime; see [typescript/README.md](typescript/README.md).
+Enter a project name or press Enter to accept `vera20k-project`. Then use ↑/↓ to choose `rules`, `ui` or `bot` and press Enter to confirm.
+
+```sh
+cd vera20k-project  # Replace this with the name you entered.
+npm install
+npm run check
+npm run build
+```
+
+The build produces `build/rules.wasm`, `build/ui.wasm` or `build/bot.wasm`. To skip both prompts, pass the project name and template, for example `npm create vera20k@latest my-ui -- --kind ui`. In a non-interactive terminal, omitted values default to `vera20k-project` and `rules`.
+
+`vera.json` sets the module kind, entry, variables, notifications and runtime. See the [SDK README](typescript/sdk/README.md) and [generator README](typescript/template/README.md).
+
+### Build the TypeScript examples
+
+All examples share one `package.json`. From the repository root, install the dependencies once. npm installs the SDK from this checkout.
+
+```sh
+cd examples/typescript
+npm install
+npm run build -- minimal-rules
+```
+
+Use `npm run build -- muster-field` to build both modules, or `npm run build -- muster-field/ui` for the UI alone. Run `npm run build` to build all examples and `npm run check` to type-check them.
 
 ## C#
 
@@ -103,22 +124,28 @@ Each solution writes `build/rules.wasm` and `build/ui.wasm` under its example di
 
 | Module | In a mod | In a map | Standalone folder |
 | --- | --- | --- | --- |
-| `rules.wasm` | `Mods/<Mod>/rules.wasm`, beside the mod's `mod.ini` | Inside the map file, written by the game's `asset wasm-embed` tool | `Bots/<name>.wasm` for computer skirmish bots |
+| `rules.wasm` | `Mods/<Mod>/rules.wasm`, beside the mod's `mod.ini` | Inside the map file, written by the game's `asset wasm-embed` tool | — |
 | `ui.wasm` | `Mods/<Mod>/ui.wasm` | Not written by any tool yet | `Copilots/<name>.wasm` for player co-pilots (Options → Extensions → Co-pilot) |
+| `bot.wasm` | Not used by a Mod or map | Not used by a map | `Bots/<name>.wasm` for computer skirmish bots |
 
 The [guide](https://github.com/YuriPlanet/vera20k/blob/main/docs/en/wasm-modules/guide.md) covers packaging, INI triggers, limits and debugging.
 
 ## Tests
 
+Run the SDK and generator tests from the root of this repository.
+
 ```sh
-cd typescript && npm install && npm test
+npm ci --prefix typescript/sdk
+npm test --prefix typescript/sdk
+npm ci --prefix typescript/template
+npm test --prefix typescript/template
 ```
 
-`npm test` builds every TypeScript example, type-checks them with `tsc` and checks each module against the engine's load rules that need no engine. The engine's own tests in vera20k run built modules; [typescript/README.md](typescript/README.md#tests) gives the command.
+The SDK tests build and type-check every TypeScript example and check the engine's module loading rules. The generator tests cover the prompts, templates and directory checks. See the [SDK README](typescript/sdk/README.md#tests) for tests that run the modules in the engine.
 
 ## Documentation
 
-The documentation lives in the vera20k repository. It was written while the SDK sat in vera20k's `sdk/` folder, so its `sdk/rust/` and `sdk/typescript/` paths are this repository's `rust/` and `typescript/`.
+The documentation lives in the vera20k repository. Its older `sdk/rust/` and `sdk/typescript/` paths correspond to `rust/` and `typescript/sdk/` in this repository.
 
 | Document | English | 中文 |
 | --- | --- | --- |

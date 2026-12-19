@@ -6,14 +6,15 @@ VERA20K Wasm 扩展模块的演示：一个小型自走棋战役，由 `rules.wa
 
 ## 构建
 
+从仓库根目录进入 `examples/typescript`。所有 TypeScript 示例共用一套依赖，首次构建时运行一次 `npm install` 即可。一条构建命令会同时生成玩法和界面模块。
+
 ```sh
-cd typescript
+cd examples/typescript
 npm install
-node bin/vera20k.js build ../examples/typescript/muster-field/rules   # rules/build/rules.wasm
-node bin/vera20k.js build ../examples/typescript/muster-field/ui      # ui/build/ui.wasm
+npm run build -- muster-field
 ```
 
-把 `rules/build/rules.wasm` 和 `ui/build/ui.wasm` 放进同一个 mod 文件夹
+把示例目录下的 `rules/build/rules.wasm` 和 `ui/build/ui.wasm` 放进同一个 mod 文件夹
 （见 [Wasm 模块指南](https://github.com/YuriPlanet/vera20k/blob/main/docs/zh-CN/wasm-modules/guide.md)）。`data/` 是两个模块共用的表格和协议（Rust 版的
 `muster-field-data` crate），不含任何引擎调用。
 
