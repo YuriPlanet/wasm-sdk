@@ -4,6 +4,7 @@
 [![create-vera20k](https://img.shields.io/npm/v/create-vera20k?label=create-vera20k&logo=npm)](https://www.npmjs.com/package/create-vera20k)
 [![Vera20k.Sdk](https://img.shields.io/nuget/vpre/Vera20k.Sdk?label=Vera20k.Sdk&logo=nuget)](https://www.nuget.org/packages/Vera20k.Sdk)
 [![Vera20k.Templates](https://img.shields.io/nuget/vpre/Vera20k.Templates?label=Vera20k.Templates&logo=nuget)](https://www.nuget.org/packages/Vera20k.Templates)
+[![vera20k-sdk](https://img.shields.io/crates/v/vera20k-sdk?label=vera20k-sdk&logo=rust)](https://crates.io/crates/vera20k-sdk)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
