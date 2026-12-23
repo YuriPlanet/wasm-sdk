@@ -41,7 +41,11 @@ internal static class Checks
     }
     internal static void Register()
     {
-#if !CLIENT
+#if CLIENT
+        Assert(Client.RulesGet("General", "BuildSpeed") == "" && Client.LastStatus == Status.Unsupported, "rules in init");
+        Assert(Client.BudgetLeft() == 123456 && Client.LastStatus == Status.Unsupported, "client budget in init");
+#else
+        Assert(Sim.BudgetLeft() == int.MaxValue, "sim budget in init");
         int key = Dispatch.OnEvent(record =>
         {
             Assert(record.Kind == EventKind.BridgeDestroyed && record.Cell == Bridge && record.Holder == Bridge,
@@ -55,6 +59,13 @@ internal static class Checks
     internal static void Start()
     {
 #if CLIENT
+        Assert(Client.RulesGet("General", "BuildSpeed") == "0.75" && Client.LastStatus == Status.Ok, "merged rules");
+        Assert(Client.RulesGet("General", "Missing") == "" && Client.LastStatus == Status.NotFound, "missing rule");
+        Assert(Client.RulesGet("General", "Empty") == "" && Client.LastStatus == Status.Ok, "empty rule");
+        Assert(Client.RulesGet("Units", "0") == "" && Client.LastStatus == Status.Refused, "hidden rule");
+        string text = Client.RulesGet("界面", "说明");
+        Assert(Client.LastStatus == Status.Ok && text == new string('矿', 400) + "!", "long UTF-8 rule");
+        Assert(Client.RulesGet("General", "Retry") == "" && Client.LastStatus == Status.Refused, "refused retry");
         Assert(Client.OnBridge(101) && !Client.OnBridge(102), "client on bridge");
         Assert(!Client.OnBridge(103) && Client.LastStatus == Status.Gone, "hidden object status");
         Assert(Client.BridgeDeck(Bridge) == 1 && Client.BridgeDeck(Cell.At(11, 10)) == 2

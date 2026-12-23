@@ -15,6 +15,9 @@ public static unsafe partial class Client
 
     public static int Frame() => ClientImports.ClientFrame();
 
+    /// <summary>Operations left after this query. OnEvents and OnRender share the frame budget.</summary>
+    public static int BudgetLeft() => ClientImports.ClientBudgetLeft();
+
     public static int Random(int low, int high)
     {
         int value = 0;
@@ -58,6 +61,36 @@ public static unsafe partial class Client
     }
 
     public static string Text(int id) => id == 0 ? "" : NameOf(NameKind.String, id);
+
+    /// <summary>
+    /// Reads a visible value from the match's merged rules after OnInit.
+    /// An empty string with LastStatus == Status.Ok is a present, empty value.
+    /// Other empty results report NotFound, Refused or Unsupported through LastStatus.
+    /// </summary>
+    public static string RulesGet(string section, string key)
+    {
+        byte[] sectionBytes = Encoding.UTF8.GetBytes(section);
+        byte[] keyBytes = Encoding.UTF8.GetBytes(key);
+        Span<byte> output = stackalloc byte[1024];
+        int length = -1;
+        fixed (byte* sectionPtr = sectionBytes)
+        fixed (byte* keyPtr = keyBytes)
+        {
+            fixed (byte* ptr = output)
+                Check(ClientImports.ClientRulesGet((int)sectionPtr, sectionBytes.Length, (int)keyPtr, keyBytes.Length,
+                    (int)ptr, output.Length, (int)&length));
+            if (LastStatus != Status.Ok) return "";
+            // A short buffer receives only the required UTF-8 byte count.
+            if (length > output.Length)
+            {
+                output = GC.AllocateUninitializedArray<byte>(length);
+                fixed (byte* ptr = output)
+                    Check(ClientImports.ClientRulesGet((int)sectionPtr, sectionBytes.Length, (int)keyPtr, keyBytes.Length,
+                        (int)ptr, output.Length, (int)&length));
+            }
+        }
+        return LastStatus == Status.Ok && length >= 0 && length <= output.Length ? Encoding.UTF8.GetString(output[..length]) : "";
+    }
 
     public static long Get(long reference, Prop property)
     {

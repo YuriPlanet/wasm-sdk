@@ -369,6 +369,8 @@ internal static class GapTests
             var function = (FunctionImport)import;
             ValueKind[] parameters = import.Name switch
             {
+                "budget_left" or "client_budget_left" => [],
+                "client_rules_get" => [ValueKind.Int32, ValueKind.Int32, ValueKind.Int32, ValueKind.Int32, ValueKind.Int32, ValueKind.Int32, ValueKind.Int32],
                 "log" or "client_log" or "client_send_order" => [ValueKind.Int32, ValueKind.Int32],
                 "get" or "client_get" or "order" => [ValueKind.Int64, ValueKind.Int32, ValueKind.Int32],
                 "find" or "client_find" => [ValueKind.Int32, ValueKind.Int32, ValueKind.Int32, ValueKind.Int32, ValueKind.Int32],
@@ -391,6 +393,8 @@ internal static class GapTests
             CheckImports(module, client);
             int delivery = BinaryPrimitives.ReadInt32LittleEndian(module.Sections("vera.delivery").Single().AsSpan(1));
             int frame = 0, eventKey = 0, orders = 0, selections = 0;
+            bool initializing = true;
+            int budgetCalls = 0, longReads = 0, retryReads = 0;
             bool collapsed = false;
             var logs = new List<string>();
             var queries = new Dictionary<(int Frame, int Type), int>();
@@ -491,6 +495,41 @@ internal static class GapTests
             };
             var callbacks = new Dictionary<string, ImportCallback>
             {
+                [client ? "client_budget_left" : "budget_left"] = (_, _) =>
+                {
+                    Check.True(initializing);
+                    budgetCalls++;
+                    return client ? 123456 : int.MaxValue;
+                },
+                ["client_rules_get"] = (h, a) =>
+                {
+                    Check.True(client);
+                    string section = h.Text(a[0].AsInt32(), a[1].AsInt32());
+                    string key = h.Text(a[2].AsInt32(), a[3].AsInt32());
+                    int ptr = a[4].AsInt32(), capacity = a[5].AsInt32(), length = a[6].AsInt32();
+                    h.Put32(length, -1);
+                    if (initializing) return 4;
+                    string value;
+                    switch (section, key)
+                    {
+                        case ("General", "BuildSpeed"): value = "0.75"; break;
+                        case ("General", "Empty"): value = ""; break;
+                        case ("General", "Missing"): return 2;
+                        case ("Units", "0"): return 3;
+                        case ("界面", "说明"):
+                            longReads++;
+                            value = new string('矿', 400) + "!";
+                            break;
+                        case ("General", "Retry"):
+                            if (++retryReads == 1) { h.Put32(length, capacity + 1); return 0; }
+                            return 3;
+                        default: throw new InvalidDataException($"Unexpected rule [{section}] {key}");
+                    }
+                    byte[] bytes = Encoding.UTF8.GetBytes(value);
+                    h.Put32(length, bytes.Length);
+                    if (bytes.Length <= capacity) bytes.AsSpan().CopyTo(h.Bytes(ptr, bytes.Length));
+                    return 0;
+                },
                 [client ? "client_log" : "log"] = (h, a) => { logs.Add(h.Text(a[0].AsInt32(), a[1].AsInt32())); return 0; },
                 [client ? "client_get" : "get"] = get,
                 [client ? "client_find" : "find"] = find,
@@ -517,7 +556,12 @@ internal static class GapTests
             using var host = new WasmInstance(module, client ? "vera:client@1.0" : "vera:sim@1.0", callbacks);
             try
             {
-                host.Call(client ? "client_init" : "vera_init"); host.Call(client ? "client_on_start" : "on_scenario_start");
+                host.Call(client ? "client_init" : "vera_init");
+                initializing = false;
+                host.Call(client ? "client_on_start" : "on_scenario_start");
+                Check.Equal(1, budgetCalls);
+                Check.Equal(client ? 2 : 0, longReads);
+                Check.Equal(client ? 2 : 0, retryReads);
                 Check.Sequence(new[] { "start checks ok" }, logs);
                 Check.Equal(client ? 16 : 18, orders); Check.Equal(client ? 2 : 0, selections);
                 for (frame = 1; frame <= 4; frame++)

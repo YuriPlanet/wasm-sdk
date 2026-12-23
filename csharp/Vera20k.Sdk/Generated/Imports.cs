@@ -76,6 +76,9 @@ public static class SimImports
     [JSImport("ini_register", "vera:sim@1.0")]
     public static extern int IniRegister(int @kind, int @section, int @name, int @len, int @key, int @out);
 
+    [JSImport("budget_left", "vera:sim@1.0")]
+    public static extern int BudgetLeft();
+
 }
 
 public static class ClientImports
@@ -142,5 +145,11 @@ public static class ClientImports
 
     [JSImport("client_status", "vera:client@1.0")]
     public static extern int ClientStatus(int @ptr, int @len);
+
+    [JSImport("client_budget_left", "vera:client@1.0")]
+    public static extern int ClientBudgetLeft();
+
+    [JSImport("client_rules_get", "vera:client@1.0")]
+    public static extern int ClientRulesGet(int @sec, int @sec_len, int @key, int @key_len, int @out, int @cap, int @len_out);
 
 }

@@ -387,6 +387,21 @@ public enum Command
     PlanCommit = 30,
 }
 
+public enum CommandIssuer
+{
+    Player = 0,
+    ClientModule = 1,
+    SimModule = 2,
+}
+
+public enum RoutineKind
+{
+    Retreat = 0,
+    Kite = 1,
+    SpyApproach = 2,
+    AirSplit = 3,
+}
+
 public enum Layer
 {
     Underground = 0,
@@ -672,6 +687,8 @@ public enum ActionKind
     Convert = 1034,
     Push = 1035,
     RaiseEvent = 1042,
+    AttachRoutine = 1043,
+    DetachRoutine = 1044,
     SetFacing = 1045,
     DetachAnim = 1046,
     SetVar = 1024,
@@ -831,8 +848,6 @@ public enum ActionKind
     AddTeamMember = 1039,
     RemoveTeamMember = 1040,
     ApplyEffect = 1041,
-    AttachRoutine = 1043,
-    DetachRoutine = 1044,
 }
 
 public enum ClientActionKind

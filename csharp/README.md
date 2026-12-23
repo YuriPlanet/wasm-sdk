@@ -119,7 +119,7 @@ A `new Notification("Pong")` resolves the declared name and sends payloads with 
 ## API
 
 - `Sim` exposes simulation reads, property writes, actions, queries, variables, rules INI access, triggers, orders and notifications.
-- `Client` exposes local reads, UI nodes and properties, camera actions, orders, messages, status templates and local storage.
+- `Client` exposes local reads, visible rules INI values, UI nodes and properties, camera actions, orders, messages, status templates and local storage.
 - `Refs` constructs house, type, cell and waypoint references, and provides global and client references. References use `long`.
 - `Query` builds object, house, cell, type, modifier and superweapon queries. Use `Page` with a reusable result array and `Where` or `WhereVariable` for filters, or `SearchFirst` to retain a query and cursor across callbacks. The SDK serializes query descriptors internally.
 - `Trigger` and `TriggerEvent` encode trigger events, filters, actions and decision handlers. Event filter subjects use `FilterSubject`. Action targets use `Target`.
@@ -127,6 +127,42 @@ A `new Notification("Pong")` resolves the declared name and sends payloads with 
 - `ActionParams`, `EventRecord`, `DecideRecord` and `ClientEventRecord` follow the engine's packed ABI layouts.
 
 Host calls return `Status` or expose their status through `Sim.LastStatus` / `Client.LastStatus`. Name lookup failure returns `-1`. Read methods that return a scalar default require checking the status to distinguish a missing value.
+
+### Reading rules from UI
+
+Use `Client.RulesGet(section, key)` in `ClientModule.OnStart` or later to read
+the raw value from the match's merged rules. The host applies visibility checks
+even when a map overrides the value. Read `Client.LastStatus` immediately after
+the call to distinguish an empty value from an unavailable one.
+
+```csharp
+public override void OnStart()
+{
+    string label = Client.RulesGet("General", "Message.SilosNeeded");
+    if (Client.LastStatus == Status.Ok)
+        Client.Log("Silo warning label: " + label);
+}
+```
+
+| Status | Meaning |
+| --- | --- |
+| `Ok` | The key exists. Its value may be empty. Long UTF-8 values are retried with a larger buffer. |
+| `NotFound` | The section or key is absent. |
+| `Refused` | The host hides this data, including scenario objects, scripts, AI plans and embedded packs. |
+| `Unsupported` | The call ran during `OnInit` or the host has no merged rules available. |
+
+Failed reads return `""`. Simulation code continues to use `Rules.Get` or
+`Sim.RulesGet`. A module importing `client_rules_get` requires a host with
+RFC 0001 API 0.6.6 or newer. An older host can reject the module at load time.
+
+### Remaining operations
+
+`Sim.BudgetLeft()` and `Client.BudgetLeft()` require RFC 0001 API 0.6.3 or
+newer. They return the remaining operation count after charging for the call,
+capped at `int.MaxValue`, and leave `LastStatus` unchanged. The simulation
+reports the current call's budget. Client `OnInit` and `OnStart` have one-time
+budgets. Client `OnEvents` and `OnRender` share a frame budget, so leave
+enough operations for rendering when processing events.
 
 ### Queries across frames
 

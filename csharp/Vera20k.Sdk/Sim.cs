@@ -15,6 +15,9 @@ public static unsafe partial class Sim
 
     public static int Frame() => SimImports.Frame();
 
+    /// <summary>Operations left in the current simulation call after charging this query.</summary>
+    public static int BudgetLeft() => SimImports.BudgetLeft();
+
     public static int Random(int low, int high)
     {
         int value = 0;

@@ -30,6 +30,10 @@ Found/NotFound/Failed states, terminal idempotence and bounded synchronous First
 The independent host checks wire IDs and values without referencing the SDK.
 GapApi also asserts explicit import worlds and parameter/result types, independently
 of the production `abi.json` and the signatures declared by the Wasm itself.
+It checks both budget imports during initialization and exercises client rules
+reads with UTF-8 section names, keys and values, including a long value that
+requires a second call. The mock distinguishes empty, absent, hidden and
+unavailable values and can refuse the second read.
 It then runs all 21 bot scenarios, which can also be run independently:
 
 ```powershell
