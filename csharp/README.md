@@ -1,6 +1,6 @@
 # VERA20K C# SDK
 
-C# modules compile ahead of time with NetWasm.Sdk 0.17.0. The Mod template creates simulation, client and shared-library projects. Building the solution writes both `build/rules.wasm` and `build/ui.wasm`.
+C# modules compile ahead of time with NetWasm.Sdk 0.18.0. The Mod template creates simulation, client and shared-library projects. Building the solution writes both `build/rules.wasm` and `build/ui.wasm`.
 
 ## Requirements
 

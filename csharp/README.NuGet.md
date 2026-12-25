@@ -2,7 +2,7 @@
 
 Build C# Mods for VERA20K using NetWasm. The Mod template creates a rules project for simulation, a UI project for client-side behavior and a Shared class library referenced by both.
 
-Install `Vera20k.Templates` with `dotnet new install Vera20k.Templates`, then run `dotnet new vera-mod -o MyMod` and `dotnet build MyMod/Mod.slnx -c Release`. The generated module projects reference `Vera20k.Sdk` 0.1.0-preview.4 and use NetWasm.Sdk 0.17.0. The solution produces `MyMod/build/rules.wasm` and `MyMod/build/ui.wasm`.
+Install `Vera20k.Templates` with `dotnet new install Vera20k.Templates`, then run `dotnet new vera-mod -o MyMod` and `dotnet build MyMod/Mod.slnx -c Release`. The generated module projects reference `Vera20k.Sdk` 0.1.0-preview.4 and use NetWasm.Sdk 0.18.0. The solution produces `MyMod/build/rules.wasm` and `MyMod/build/ui.wasm`.
 
 Put common names, message types, payload codecs and pure helpers in Shared. The library is compiled into both modules; it does not share runtime state or produce a separate Wasm module. Keep the names in `Shared/ModNames.cs` aligned with declarations in `vera.json`.
 
@@ -12,7 +12,7 @@ For an independent computer-seat bot (engine RFC 0.5.0), run `dotnet new vera-bo
 
 See the [C# SDK documentation](https://github.com/YuriPlanet/wasm-sdk/blob/main/csharp/README.md) for examples, build settings, and runtime constraints.
 
-SDK 0.1.0-preview.4 includes scalar lowering for NetWasm 0.17.0 ordinal literal comparisons,
+SDK 0.1.0-preview.4 includes scalar lowering for NetWasm ordinal literal comparisons,
 as well as the RFC 0.6.2 bridge properties and Planning Mode orders,
 1024-unit orders, and incremental `SearchFirst` queries. `First` / `FindFirst`
 scan one page and report `Refused` for an empty incomplete search; check status
