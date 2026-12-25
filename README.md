@@ -2,8 +2,8 @@
 
 [![@vera20k/sdk](https://img.shields.io/npm/v/@vera20k/sdk?label=%40vera20k%2Fsdk&logo=npm)](https://www.npmjs.com/package/@vera20k/sdk)
 [![create-vera20k](https://img.shields.io/npm/v/create-vera20k?label=create-vera20k&logo=npm)](https://www.npmjs.com/package/create-vera20k)
-[![Vera20k.Sdk](https://img.shields.io/nuget/vpre/Vera20k.Sdk?label=Vera20k.Sdk&logo=nuget)](https://www.nuget.org/packages/Vera20k.Sdk)
-[![Vera20k.Templates](https://img.shields.io/nuget/vpre/Vera20k.Templates?label=Vera20k.Templates&logo=nuget)](https://www.nuget.org/packages/Vera20k.Templates)
+[![Vera20k.Sdk](https://img.shields.io/nuget/v/Vera20k.Sdk?label=Vera20k.Sdk&logo=nuget)](https://www.nuget.org/packages/Vera20k.Sdk)
+[![Vera20k.Templates](https://img.shields.io/nuget/v/Vera20k.Templates?label=Vera20k.Templates&logo=nuget)](https://www.nuget.org/packages/Vera20k.Templates)
 [![vera20k-sdk](https://img.shields.io/crates/v/vera20k-sdk?label=vera20k-sdk&logo=rust)](https://crates.io/crates/vera20k-sdk)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
@@ -35,7 +35,7 @@ For an existing AssemblyScript project, run `npm install -D @vera20k/sdk`.
 Use .NET SDK 10 or later with the .NET 10 runtime. Install the templates once.
 
 ```sh
-dotnet new install Vera20k.Templates@0.1.0-preview.9
+dotnet new install Vera20k.Templates@0.1.0
 ```
 
 ### Mod
