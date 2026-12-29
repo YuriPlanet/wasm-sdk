@@ -29,6 +29,8 @@ export const MEMORY_BASE = 32768;
 export const WORLDS = {
   rules: { exports: "assembly/exports.ts", start: "vera_init", out: "build/rules.wasm", abort: "simAbort", imports: "vera:sim@1.0" },
   bot: { exports: "assembly/exports.ts", start: "vera_init", out: "build/bot.wasm", abort: "simAbort", imports: "vera:sim@1.0" },
+  copilot: { exports: "assembly/exports.ts", start: "vera_init", out: "build/copilot.wasm", abort: "simAbort", imports: "vera:sim@1.0" },
+  decoder: { exports: "assembly/decoder/exports.ts", start: "__decoder_init", out: "build/decoder.wasm", abort: "decoderAbort", imports: "vera:decoder@1.0" },
   ui: { exports: "assembly/client/exports.ts", start: "client_init", out: "build/ui.wasm", abort: "clientAbort", imports: "vera:client@1.0" },
 };
 
@@ -70,7 +72,7 @@ export function configOf(raw) {
   const config = raw ?? {};
   const kind = config.kind ?? "rules";
   if (typeof kind !== "string" || !Object.hasOwn(WORLDS, kind))
-    fail(`vera.json: kind must be "rules", "ui" or "bot", not ${JSON.stringify(kind)}`);
+    fail(`vera.json: kind must be "rules", "ui", "bot", "copilot" or "decoder", not ${JSON.stringify(kind)}`);
   return {
     kind,
     entry: config.entry ?? "src/index.ts",
@@ -98,8 +100,10 @@ function uniqueFolded(names, what) {
 
 /** The declarations' names and scopes, checked before anything is generated. */
 export function checkConfig(config) {
-  if (config.kind === "bot" && config.vars.length)
-    fail("vera.json: bot modules cannot declare vars");
+  if (["bot", "copilot", "decoder"].includes(config.kind) && config.vars.length)
+    fail(`vera.json: ${config.kind} modules cannot declare vars`);
+  if (config.kind === "decoder" && config.notify.length)
+    fail("vera.json: decoder modules cannot declare notifications");
   for (const v of config.vars) {
     ascii(v.name, "variable");
     if (config.kind === "rules" && SCOPES[v.scope] === undefined)
@@ -229,6 +233,10 @@ function customSection(name, payload) {
 /** The `vera.*` custom sections of a module of `kind`, from vera.json (`config`) and what the transform `found`. */
 export function sections(config, found, kind) {
   const out = [];
+  if (kind === "decoder") {
+    if (found.actions.length) fail("decoder modules cannot declare named actions");
+    return out;
+  }
   out.push(customSection("vera.delivery", new Bytes().u8(1).u32(DELIVERY_OFFSET).u32(DELIVERY_BYTES).done()));
   if (found.actions.length) {
     const b = new Bytes().u8(1).u32(found.actions.length);
@@ -263,7 +271,9 @@ export function compilerFlags(config, debug = false) {
     "--runtime", config.runtime,
     "--exportStart", world.start,
     "--use", `abort=~lib/@vera20k/sdk/assembly/abort/${world.abort}`,
-    "--memoryBase", String(MEMORY_BASE),
+    "--memoryBase", String(config.kind === "decoder" ? 0 : MEMORY_BASE),
+    ...(config.kind === "decoder" ? ["--maximumMemory", "1024"] :
+        ["copilot", "bot"].includes(config.kind) ? ["--maximumMemory", "512"] : []),
     "--noAssert",
     ...(debug ? ["--debug", "-O1"] : ["-O3", "--shrinkLevel", "2", "--converge"]),
   ];
@@ -312,14 +322,15 @@ export async function compileWith(asc, { config, entry, exportsFile, exportsPath
   if (!wasm) fail("compiler did not produce the requested module");
   const module = new WebAssembly.Module(wasm);
   // The transform drops the SDK hook, but the entry can export its own.
-  if (config.kind === "bot" && WebAssembly.Module.exports(module).some((e) => e.name === "on_rules"))
-    fail("bot modules cannot export on_rules");
+  if (["bot", "copilot"].includes(config.kind) && WebAssembly.Module.exports(module).some((e) => e.name === "on_rules"))
+    fail(`${config.kind} modules cannot export on_rules`);
   // The engine refuses a module importing the other world's functions
   // (RFC 3): say which call did it here, at build time.
-  const world = WORLDS[config.kind].imports;
-  const foreign = WebAssembly.Module.imports(module).filter((i) => i.module !== world);
+  const allowed = [WORLDS[config.kind].imports];
+  if (config.kind === "copilot") allowed.push("vera:copilot@1.0");
+  const foreign = WebAssembly.Module.imports(module).filter((i) => !allowed.includes(i.module));
   if (foreign.length) {
-    fail(`a ${config.kind === "ui" ? "client" : "simulation"} module may import only ${world}, but this one imports ` +
+    fail(`a ${config.kind === "ui" ? "client" : config.kind === "decoder" ? "decoder" : "simulation"} module may import only ${allowed.join(" and ")}, but this one imports ` +
       foreign.map((i) => `${i.module}.${i.name}`).join(", ") +
       (config.kind === "ui" ? " (use Client.get and the other @vera20k/sdk/client calls, not the simulation SDK's)" : ""));
   }

@@ -16,7 +16,7 @@
 import * as sys from "../sys";
 import {
   Status, check, OUT, OUT2, utf8, utf8Len, params, NO_HANDLE, NO_ID, Ref, GLOBAL_REF, House,
-  Techno, Cell, Prop, NameKind, Order, ORDER_BUF, ORDER_UNITS, Find, FindPage, lastStatus,
+  Techno, Cell, Prop, NameKind, Order, ORDER_BUF, ORDER_UNITS, Find, FindPage, QuerySearch, lastStatus,
 } from "../core";
 import { NodeKind, ClientEvent, ClientActionKind } from "../generated/client_tables";
 import { ClientEventRecord } from "./events";
@@ -90,7 +90,7 @@ export namespace Client {
 
   /** A local, display-only number in `lo..hi` inclusive. `lo > hi` disables the module. */
   export function random(lo: i32, hi: i32): i32 {
-    sys.client_random(lo, hi, OUT);
+    check(sys.client_random(lo, hi, OUT));
     return load<i32>(OUT);
   }
 
@@ -208,6 +208,10 @@ export namespace Client {
       PAGE.next = load<i64>(OUT, 8);
     }
     return PAGE;
+  }
+
+  export function searchFirst(query: Find): QuerySearch {
+    return new QuerySearch(query, findPage);
   }
 
   /** The first match of `query` this player sees, or `NO_HANDLE`. */
@@ -360,8 +364,26 @@ export namespace Ui {
   }
 }
 
-/** A node's properties (appendix 7.10); each is one `client_set`, `client_set_bytes` or `client_get`. */
+export enum ArtFit { Own, Stretch, Cut }
+
+/** A node's properties (appendix 7.10). */
 export namespace Node {
+  export function draggable(n: Node): bool { return Client.get(n, Prop.Draggable) != 0; }
+  export function artFit(n: Node): ArtFit { return <ArtFit>Client.get(n, Prop.ArtFit); }
+  export function artFrame(n: Node): i32 { return <i32>Client.get(n, Prop.ArtFrame); }
+  export function artFrames(n: Node): i32 { return <i32>Client.get(n, Prop.ArtFrames); }
+  export function artSpeed(n: Node): i32 { return <i32>Client.get(n, Prop.ArtSpeed); }
+  export function artLoop(n: Node): bool { return Client.get(n, Prop.ArtLoop) != 0; }
+  export function setDraggable(n: Node, enabled: bool): Status {
+    return Client.set(n, Prop.Draggable, enabled ? 1 : 0);
+  }
+  export function setArtFit(n: Node, fit: ArtFit): Status {
+    return Client.set(n, Prop.ArtFit, fit);
+  }
+  export function setArtFrame(n: Node, frame: i32): Status { return Client.set(n, Prop.ArtFrame, frame); }
+  export function setArtSpeed(n: Node, speed: i32): Status { return Client.set(n, Prop.ArtSpeed, speed); }
+  export function setArtLoop(n: Node, loop: bool): Status { return Client.set(n, Prop.ArtLoop, loop ? 1 : 0); }
+
   /** Whether `n` is a node handle (kind 5). No host call. */
   export function isNode(n: Node): bool {
     return (n & KIND_MASK) == KIND_NODE;

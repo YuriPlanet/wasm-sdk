@@ -38,6 +38,9 @@ export enum ClientEvent {
   PlacementEnded = 8,
   /** A one-shot picture animation on a node finished (RFC 0001 0.4.0). */
   ArtEnded = 9,
+  DragStarted = 10,
+  DragMoved = 11,
+  DragEnded = 12,
 }
 
 /** Local action kinds (appendix 5.4) for `client_action`. */

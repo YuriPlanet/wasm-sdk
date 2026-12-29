@@ -8,6 +8,8 @@
 // engine wrote (0, `NO_HANDLE` or −1); `lastStatus()` then gives the reason.
 
 import * as sys from "./sys";
+import { QueryScope, QueryArea } from "./enums";
+import { ProjectileSpec } from "./decide";
 import { Prop } from "./generated/props";
 import { ActionKind } from "./generated/actions";
 
@@ -140,6 +142,7 @@ export enum NameKind {
   ActionKind = 21,
   /** A hotkey this client module registered. */
   Hotkey = 22,
+  VeraEffect = 23,
   /** Module events any source registered; the ID is the event ID. */
   ModuleEvent = 24,
 }
@@ -176,6 +179,7 @@ export namespace TypeRef {
   export function kind(t: TypeRef): NameKind {
     return <NameKind>(<i32>((t >> 32) & 0xffff));
   }
+  export function buildCost(t: TypeRef): i64 { return get(t, Prop.BuildCost); }
   /** The wildcard of name kind `kind`, for `Find.types` only. */
   export function any(kind: NameKind): TypeRef {
     return make(kind, -1);
@@ -193,6 +197,7 @@ export namespace Cell {
   export function y(c: Cell): i32 {
     return <i32>(c & 0xffff);
   }
+  export function bridgeDeck(cell: Cell): i64 { return get(cell, Prop.BridgeDeck); }
   export function landType(c: Cell): i64 {
     return get(c, Prop.LandType);
   }
@@ -240,7 +245,7 @@ export function budgetLeft(): i32 {
 
 /** A number in `lo..hi` inclusive from this module's own random stream. */
 export function random(lo: i32, hi: i32): i32 {
-  sys.random(lo, hi, OUT);
+  check(sys.random(lo, hi, OUT));
   return load<i32>(OUT);
 }
 
@@ -503,35 +508,37 @@ export class Find {
 
   /** Units and buildings, by creation serial. */
   static objects(): Find {
-    return new Find(0);
+    return new Find(QueryScope.Objects);
   }
   /** Houses, by house index. */
   static houses(): Find {
-    return new Find(1);
+    return new Find(QueryScope.Houses);
   }
   /** Cells, by cell index. */
   static cells(): Find {
-    return new Find(2);
+    return new Find(QueryScope.Cells);
   }
   /** Types matching `t`: a type reference or `TypeRef.any(kind)`. */
   static types(t: TypeRef): Find {
-    return new Find(3).ofType(t);
+    return new Find(QueryScope.Types).ofType(t);
   }
+  static modifiers(): Find { return new Find(QueryScope.Modifiers); }
+  static projectiles(): Find { return new Find(QueryScope.Projectiles); }
   /** Superweapons, by house and type (`ownedBy` narrows to one house). */
   static superWeapons(): Find {
-    return new Find(8);
+    return new Find(QueryScope.SuperWeapons);
   }
 
   /** Only within `radius` leptons (256 to a cell) of `center`. */
   near(center: Cell, radius: i32): Find {
-    store<i32>(this.ptr, 1, Q_AREA);
+    store<i32>(this.ptr, QueryArea.Circle, Q_AREA);
     store<i64>(this.ptr, center, Q_CELL);
     store<i32>(this.ptr, radius, Q_RADIUS);
     return this;
   }
   /** Only within the `width` × `height` rectangle from `topLeft`. */
   within(topLeft: Cell, width: i32, height: i32): Find {
-    store<i32>(this.ptr, 2, Q_AREA);
+    store<i32>(this.ptr, QueryArea.Rect, Q_AREA);
     store<i64>(this.ptr, topLeft, Q_CELL);
     store<i32>(this.ptr, width, Q_RADIUS);
     store<i32>(this.ptr, height, Q_HEIGHT);
@@ -554,18 +561,33 @@ export class Find {
     store<i64>(this.ptr, house, Q_VIEWPOINT);
     return this;
   }
+  /** Standard seat only. Test candidate transports from the entering unit's viewpoint. */
+  canEnter(unit: Techno): Find {
+    return this.seenBy(unit).where(Prop.CanEnter, Op.Eq, 1);
+  }
   /** Only entries of a country (a type reference from `Rules.country`). */
   country(country: TypeRef): Find {
     return this.where(Prop.Country, Op.Eq, <i64>TypeRef.id(country));
   }
   /** Only entries whose `prop op value` holds. */
   where(prop: Prop, op: Op, value: i64): Find {
+    return this.clause(prop, op, value, false);
+  }
+  /** Compare a variable on the candidate object or house. */
+  whereVar(variable: Var, op: Op, value: i64): Find {
+    return this.clause(variable.id, op, value, true);
+  }
+  private clause(prop: i32, op: Op, value: i64, variable: bool): Find {
     const count = load<i32>(this.ptr, Q_CLAUSES);
     if (count >= MAX_CLAUSES) {
       this.overflow = true;
       return this;
     }
     const at = this.ptr + <usize>(sys.QUERY_BYTES + count * sys.CLAUSE_BYTES);
+    if (variable) {
+      store<u8>(at, 3); // FilterSubject.Var
+      store<u8>(at, 1, 2); // VarTarget.Subject
+    }
     store<u8>(at, <u8>op, 1);
     store<i32>(at, prop, 4);
     store<i64>(at, value, 8);
@@ -608,6 +630,19 @@ export class Find {
     return PAGE;
   }
 
+  /** Snapshot the builder, not the world. Each advance issues at most one find call. */
+  searchFirst(): QuerySearch {
+    return new QuerySearch(this, simulationPage);
+  }
+
+  /** @internal Deep copy for a resumable search. */
+  snapshot(): Find {
+    const copy = new Find(0);
+    memory.copy(copy.ptr, this.ptr, this.rawLen);
+    copy.overflow = this.overflow;
+    return copy;
+  }
+
   /** The first match, or `NO_HANDLE`. */
   first(): i64 {
     let after: i64 = 0;
@@ -619,6 +654,43 @@ export class Find {
       after = page.next;
     }
     return NO_HANDLE;
+  }
+}
+
+function simulationPage(query: Find, out: StaticArray<i64>, after: i64): FindPage {
+  return query.page(out, after);
+}
+
+export enum SearchState { Pending, Found, NotFound, Failed }
+
+export class QuerySearch {
+  private query: Find;
+  private out: StaticArray<i64> = new StaticArray<i64>(1);
+  private cursor: i64 = 0;
+  private current: SearchState = SearchState.Pending;
+  private status: Status = Status.Ok;
+  private found: i64 = 0;
+
+  constructor(query: Find, private page: (q: Find, out: StaticArray<i64>, after: i64) => FindPage) {
+    this.query = query.snapshot();
+  }
+
+  get state(): SearchState { return this.current; }
+  get lastStatus(): Status { return this.status; }
+  get result(): i64 { return this.found; }
+  get after(): i64 { return this.cursor; }
+
+  advance(): SearchState {
+    if (this.current != SearchState.Pending) return this.current;
+    const page = this.page(this.query, this.out, this.cursor);
+    this.status = lastStatus();
+    if (this.status != Status.Ok) return this.current = SearchState.Failed;
+    this.cursor = page.next;
+    if (page.count > 0) {
+      this.found = unchecked(this.out[0]);
+      return this.current = SearchState.Found;
+    }
+    return this.current = this.cursor == 0 ? SearchState.NotFound : SearchState.Pending;
   }
 }
 
@@ -767,6 +839,13 @@ export namespace Techno {
   export function turretFacing(t: Techno): i64 {
     return get(t, Prop.TurretFacing);
   }
+  export function setTurretFacing(t: Techno, facing: i32): Status { return set(t, Prop.TurretFacing, facing); }
+  export function turretIdleFacing(t: Techno): i64 { return get(t, Prop.TurretIdleFacing); }
+  export function turretTurnLimit(t: Techno): i64 { return get(t, Prop.TurretTurnLimit); }
+  export function visibleBombAttachment(t: Techno): bool { return get(t, Prop.VisibleBombAttachment) != 0; }
+  export function isPrimaryFactory(t: Techno): bool { return get(t, Prop.IsPrimaryFactory) != 0; }
+  export function onBridge(t: Techno): bool { return get(t, Prop.OnBridge) != 0; }
+  export function onMap(t: Techno): bool { return get(t, Prop.OnMap) != 0; }
   export function armor(t: Techno): i64 {
     return get(t, Prop.Armor);
   }
@@ -784,7 +863,17 @@ export namespace Techno {
   }
 }
 
+export enum BotStatus { None, Waiting, Playing, Stopped }
+
 export namespace House {
+  export function botStatus(h: House): BotStatus { return <BotStatus>get(h, Prop.BotStatus); }
+  export function botSeat(h: House): i32 { return <i32>get(h, Prop.BotSeat); }
+  export function botFile(h: House): string { return getText(h, Prop.BotFile); }
+  export function botDigest(h: House): string { return getText(h, Prop.BotDigest); }
+  export function botFrameOps(h: House): i64 { return get(h, Prop.BotFrameOps); }
+  export function perFactoryQueues(h: House): bool { return get(h, Prop.PerFactoryQueues) != 0; }
+  export function usesPerFactoryQueues(h: House): bool { return get(h, Prop.UsesPerFactoryQueues) != 0; }
+
   /**
    * The house at array index `index`. Provisional: the engine preview
    * encodes houses as bit 47 over the index.
@@ -837,6 +926,7 @@ export namespace Global {
   export function ionStormActive(): bool {
     return get(REF, Prop.IonStormActive) != 0;
   }
+  export function seatHouse(): House { return get(REF, Prop.SeatHouse); }
   /** Whether the match or room enables player co-pilot automation (`AutomationAllowed`). */
   export function automationAllowed(): bool {
     return get(REF, Prop.AutomationAllowed) != 0;
@@ -958,6 +1048,8 @@ function textParams(s: string): usize {
 }
 
 function run(kind: i32, target: i64, p: usize): Status {
+  if (kind == ActionKind.CreateProjectile && (!p || !load<usize>(p, sys.AP_EXTRA) ||
+      load<i32>(p, sys.AP_EXTRA_LEN) != ProjectileSpec.BYTES)) return check(Status.Refused);
   return check(sys.action(kind, target, p, sys.ACTION_PARAMS_BYTES, OUT));
 }
 
@@ -970,8 +1062,7 @@ function created(kind: i32, target: i64, p: usize): i64 {
 export namespace Action {
   /** Any action `kind` on `target` with the `ActionParams` at `p`, returning the created object (or 0). */
   export function runRaw(kind: i32, target: i64, p: usize): i64 {
-    run(kind, target, p);
-    return load<i64>(OUT);
+    return created(kind, target, p);
   }
   /** Any action `kind` on `target` taking a text. */
   export function runText(kind: i32, target: i64, s: string): Status {
@@ -979,6 +1070,26 @@ export namespace Action {
   }
 
   // Atomic actions (5.3).
+  /** Direct action only. Use numeric type IDs and a positive speed for a weaponless shot. */
+  export function createProjectile(origin: Ref, spec: ProjectileSpec, speed: i32 = 0, source: Techno = 0): Projectile {
+    if (spec.projectileType < 0 || spec.weapon < -1 || speed < 0 || (spec.weapon == -1 && speed == 0)) {
+      check(Status.Refused);
+      return NO_HANDLE;
+    }
+    const p = params();
+    store<i64>(p, speed, sys.AP_VALUE);
+    store<i64>(p, source, sys.AP_OTHER);
+    store<usize>(p, spec.ptr, sys.AP_EXTRA);
+    store<i32>(p, ProjectileSpec.BYTES, sys.AP_EXTRA_LEN);
+    return created(ActionKind.CreateProjectile, origin, p);
+  }
+  export function detonateProjectile(shot: Projectile): Status {
+    return run(ActionKind.DetonateProjectile, shot, params());
+  }
+  export function removeProjectile(shot: Projectile): Status {
+    return run(ActionKind.RemoveProjectile, shot, params());
+  }
+
   export function launchSuperWeapon(house: House, kind: TypeRef, at: Ref): Status {
     const p = params();
     store<i32>(p, TypeRef.id(kind), sys.AP_ID);
@@ -1193,6 +1304,7 @@ export namespace Action {
    * calling the host when any field of `routine` is outside the engine's bounds.
    */
   export function attachRoutine(target: Techno, kind: RoutineKind, routine: RoutineParams | null = null): Status {
+    if (<u32>kind > <u32>RoutineKind.AirSplit) return check(Status.Refused);
     const p = params();
     store<i32>(p, <i32>kind, sys.AP_ID);
     if (routine !== null) {
@@ -1218,9 +1330,131 @@ export namespace Action {
    * RFC 0001 0.6.5): only `kind`, or any kind with `-1`.
    */
   export function detachRoutine(target: Techno, kind: i32 = -1): Status {
+    if (kind < -1 || kind > RoutineKind.AirSplit) return check(Status.Refused);
     const p = params();
     store<i32>(p, kind, sys.AP_ID);
     return run(ActionKind.DetachRoutine, target, p);
+  }
+
+  // Stock actions with ID, value and waypoint operands.
+  function idValue(kind: ActionKind, target: Ref, id: i32, value: i32 = 0): Status {
+    const p = params();
+    store<i32>(p, id, sys.AP_ID);
+    store<i64>(p, value, sys.AP_VALUE);
+    return run(kind, target, p);
+  }
+  function houseWaypoint(kind: ActionKind, house: House, at: Waypoint): Status {
+    const p = params();
+    store<i64>(p, at, sys.AP_CELL);
+    return run(kind, house, p);
+  }
+  export function preferredTarget(house: House, value: i32): Status {
+    return valued(ActionKind.PreferredTarget, house, value);
+  }
+  export function ratioAiTriggers(house: House, value: i32): Status {
+    return valued(ActionKind.RatioAiTriggers, house, value);
+  }
+  export function ratioAircraft(house: House, value: i32): Status {
+    return valued(ActionKind.RatioAircraft, house, value);
+  }
+  export function ratioInfantry(house: House, value: i32): Status {
+    return valued(ActionKind.RatioInfantry, house, value);
+  }
+  export function ratioUnits(house: House, value: i32): Status {
+    return valued(ActionKind.RatioUnits, house, value);
+  }
+  export function playVoxelAnimAt(at: Waypoint, id: i32): Status {
+    return idValue(ActionKind.PlayVoxelAnimAt, at, id);
+  }
+  export function createParticleSystem(at: Waypoint, id: i32): Status {
+    return idValue(ActionKind.CreateParticleSystem, at, id);
+  }
+  export function radarEvent(at: Waypoint, eventType: i32): Status {
+    return valued(ActionKind.RadarEvent, at, eventType);
+  }
+  export function reduceOre(at: Waypoint): Status {
+    return run(ActionKind.ReduceOre, at, params());
+  }
+  export function damageBridgeAt(at: Waypoint): Status {
+    return run(ActionKind.DamageBridgeAt, at, params());
+  }
+  export function lightFlashSmall(at: Waypoint): Status {
+    return run(ActionKind.LightFlashSmall, at, params());
+  }
+  export function lightFlashMedium(at: Waypoint): Status {
+    return run(ActionKind.LightFlashMedium, at, params());
+  }
+  export function lightFlashLarge(at: Waypoint): Status {
+    return run(ActionKind.LightFlashLarge, at, params());
+  }
+  export function removeParticleSystems(at: Waypoint): Status {
+    return run(ActionKind.RemoveParticleSystems, at, params());
+  }
+  export function stopSoundsAt(at: Waypoint): Status {
+    return run(ActionKind.StopSoundsAt, at, params());
+  }
+  export function setAmbientStep(value: i32): Status {
+    return valued(ActionKind.SetAmbientStep, 0, value);
+  }
+  export function setAmbientRate(value: i32): Status {
+    return valued(ActionKind.SetAmbientRate, 0, value);
+  }
+  export function veinGrowth(value: i32): Status {
+    return valued(ActionKind.VeinGrowth, 0, value);
+  }
+  export function oreGrowth(value: i32): Status {
+    return valued(ActionKind.OreGrowth, 0, value);
+  }
+  export function iceGrowth(value: i32): Status {
+    return valued(ActionKind.IceGrowth, 0, value);
+  }
+  export function playRadarMovieAndPause(value: i32): Status {
+    return valued(ActionKind.PlayRadarMovieAndPause, 0, value);
+  }
+  export function retintRed(value: i32): Status {
+    return valued(ActionKind.RetintRed, 0, value);
+  }
+  export function retintGreen(value: i32): Status {
+    return valued(ActionKind.RetintGreen, 0, value);
+  }
+  export function retintBlue(value: i32): Status {
+    return valued(ActionKind.RetintBlue, 0, value);
+  }
+  export function setEvaVoice(value: i32): Status {
+    return valued(ActionKind.SetEvaVoice, 0, value);
+  }
+  export function firestormOn(house: House): Status {
+    return run(ActionKind.FirestormOn, house, params());
+  }
+  export function firestormOff(house: House): Status {
+    return run(ActionKind.FirestormOff, house, params());
+  }
+  export function clearPreferredTargetCell(house: House): Status {
+    return run(ActionKind.ClearPreferredTargetCell, house, params());
+  }
+  export function clearDefensiveTargetCell(house: House): Status {
+    return run(ActionKind.ClearDefensiveTargetCell, house, params());
+  }
+  export function flashTeam(team: TypeRef, frames: i32): Status {
+    return idValue(ActionKind.FlashTeam, 0, TypeRef.id(team), frames);
+  }
+  export function talkBubble(team: TypeRef, frames: i32): Status {
+    return idValue(ActionKind.TalkBubble, 0, team == NO_HANDLE ? -1 : TypeRef.id(team), frames);
+  }
+  export function superWeaponSetRecharge(house: House, kind: TypeRef, frames: i32): Status {
+    return idValue(ActionKind.SuperWeaponSetRecharge, house, TypeRef.id(kind), frames);
+  }
+  export function superWeaponResetRecharge(house: House, kind: TypeRef): Status {
+    return teamed(ActionKind.SuperWeaponResetRecharge, house, kind);
+  }
+  export function setPreferredTargetCell(house: House, at: Waypoint): Status {
+    return houseWaypoint(ActionKind.SetPreferredTargetCell, house, at);
+  }
+  export function setDefensiveTargetCell(house: House, at: Waypoint): Status {
+    return houseWaypoint(ActionKind.SetDefensiveTargetCell, house, at);
+  }
+  export function setGroup(target: Techno, group: i32): Status {
+    return valued(ActionKind.SetGroup, target, group);
   }
 
   // Stock actions (5.2) taking a string.
@@ -1442,7 +1676,7 @@ export enum CommandIssuer {
 }
 
 /** Most units one order carries. */
-export const ORDER_UNITS: i32 = 64;
+export const ORDER_UNITS: i32 = 1024;
 
 /** @internal The words of the latest `Order.write`. */
 export const ORDER_BUF: usize = memory.data((3 + ORDER_UNITS) * 8, 8);
@@ -1481,6 +1715,43 @@ export class Order {
   }
   static deployMcv(units: StaticArray<Techno>): Order {
     return new Order(Command.DeployMcv, 0, 0, units);
+  }
+  static undeployBuilding(buildings: StaticArray<Techno>): Order {
+    return new Order(Command.UndeployBuilding, 0, 0, buildings);
+  }
+  static suspendProduction(t: TypeRef): Order {
+    return new Order(Command.SuspendProduction, 0, t, NO_UNITS);
+  }
+  static unloadPassengers(units: StaticArray<Techno>): Order {
+    return new Order(Command.UnloadPassengers, 0, 0, units);
+  }
+  static plantC4(units: StaticArray<Techno>, building: Techno): Order {
+    return new Order(Command.PlantC4, building, 0, units);
+  }
+  static forceAttackCell(units: StaticArray<Techno>, cell: Cell): Order {
+    return new Order(Command.ForceAttackCell, cell, 0, units);
+  }
+  static sellWallAtCell(cell: Cell): Order {
+    return new Order(Command.SellWallAtCell, cell, 0, NO_UNITS);
+  }
+  static scatter(units: StaticArray<Techno>): Order {
+    return new Order(Command.Scatter, 0, 0, units);
+  }
+  static togglePrimaryFactory(factories: StaticArray<Techno>): Order {
+    return new Order(Command.TogglePrimaryFactory, 0, 0, factories);
+  }
+  static enter(units: StaticArray<Techno>, target: Techno): Order {
+    return new Order(Command.Enter, target, 0, units);
+  }
+  /** Planning Mode orders are simulation-only. The host checks the subcommand and target. */
+  static planWaypoint(units: StaticArray<Techno>, command: Command, target: Ref): Order {
+    return new Order(Command.PlanWaypoint, target, command, units);
+  }
+  static planConnect(units: StaticArray<Techno>, waypoint: Ref): Order {
+    return new Order(Command.PlanConnect, waypoint, 0, units);
+  }
+  static planCommit(): Order {
+    return new Order(Command.PlanCommit, 0, 0, NO_UNITS);
   }
   static setRally(factories: StaticArray<Techno>, cell: Cell): Order {
     return new Order(Command.SetRally, cell, 0, factories);

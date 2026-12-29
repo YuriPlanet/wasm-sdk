@@ -3,7 +3,7 @@
 // valid only during their callback; keep the values, not the view.
 
 import * as sys from "./sys";
-import { Techno, House, Cell, text } from "./core";
+import { Techno, House, Cell, Command, CommandIssuer, RefuseReason, text } from "./core";
 
 /** What a trigger action acts on (`ActionTarget`, appendix 5.1). */
 export enum Target {
@@ -125,4 +125,22 @@ export class DecideRecord {
   get previousLen(): i32 {
     return load<i32>(changetype<usize>(this), sys.DR_PREVIOUS_LEN);
   }
+}
+
+/** Successful actor command. OrderSucceeded uses the same fields with no actor. */
+@unmanaged
+export class CommandedEvent extends EventRecord {
+  get command(): Command { return <Command>this.value; }
+  get serial(): i64 { return this.value2; }
+  get issuer(): CommandIssuer { return <CommandIssuer>this.id; }
+}
+
+/** Provisional success receipt for a standard seat's house-level orders. */
+@unmanaged
+export class OrderSucceededEvent extends CommandedEvent {}
+
+@unmanaged
+export class OrderRefusedEvent extends EventRecord {
+  get command(): Command { return <Command>this.value; }
+  get reason(): RefuseReason { return <RefuseReason>this.value2; }
 }

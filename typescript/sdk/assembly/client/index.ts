@@ -11,12 +11,13 @@
 // and `TypeRef.make` / `id` / `kind` are free of host calls.
 
 export {
-  Client, Ui, Node, NodeProps, Camera, Cursor, Local, Hotkey, ClientVar, NotifyName, Storage,
+  Client, Ui, Node, NodeProps, ArtFit, Camera, Cursor, Local, Hotkey, ClientVar, NotifyName, Storage,
   StatusTemplates,
 } from "./api";
 export {
   onStart, onRender, onClientEvent,
   ClientEventRecord, ClickEvent, HoverEvent, HotkeyEvent, DismissEvent, MapClickEvent,
+  ClientSource, DragEvent, DragEndedEvent, ArtEndedEvent, PlacementEndedEvent,
   SelectionChangedEvent, NotifyEvent, ForwardedEvent,
 } from "./events";
 export { NodeKind, ClientEvent, ClientActionKind } from "../generated/client_tables";
@@ -26,8 +27,10 @@ export { NodeKind, ClientEvent, ClientActionKind } from "../generated/client_tab
 export {
   Status, lastStatus, NO_HANDLE, NO_ID, Ref, GLOBAL_REF, Techno, House, Cell, TypeRef, Waypoint,
   Prop, NameKind, Op, Category, Mission, Relation, Command, CommandIssuer, RefuseReason, Order,
-  ORDER_UNITS, Find, FindPage, MAX_CLAUSES, params,
+  ORDER_UNITS, Find, FindPage, QuerySearch, SearchState, MAX_CLAUSES, params,
 } from "../core";
-export { EventRecord } from "../records";
+export * from "../enums";
+export { FactoryKind } from "../factory";
+export { EventRecord, CommandedEvent, OrderRefusedEvent } from "../records";
 export { Event } from "../generated/events";
 export { memoryBytes } from "../collect";

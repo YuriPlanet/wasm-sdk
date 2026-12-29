@@ -3,6 +3,8 @@
 // client SDK (`ui.wasm`) is `@vera20k/sdk/client`.
 
 export * from "./core";
+export * from "./factory";
+export * from "./enums";
 export * from "./records";
 export * from "./triggers";
 export { Scope, Visibility } from "./vars";

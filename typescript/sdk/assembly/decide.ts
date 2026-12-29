@@ -35,7 +35,22 @@ function previousEntries(d: DecideRecord, size: i32): i32 {
   return count < <i64>held ? <i32>count : held;
 }
 
+/** The engine proposes a new target. Answer with an object, a cell or zero to clear. */
+@unmanaged
+export class TargetChangedDecision {
+  get request(): DecideRecord { return changetype<DecideRecord>(this); }
+  get record(): EventRecord { return this.request.event; }
+  get object(): Techno { return this.record.subject; }
+  get target(): Techno { return this.record.other; }
+  get targetCell(): Cell { return this.record.cell; }
+  get native(): Ref { return this.request.native; }
+  get previous(): Ref { return this.request.previous; }
+  setResult(target: Ref): void { this.request.setResult(target); }
+}
+
 // ---------------------------------------------------------- Struct views
+
+const SHOT: usize = memory.data(48, 8);
 
 /** `ProjectileSpec`, 48 bytes: one entry of a `Fire` shot plan. */
 @unmanaged
@@ -44,6 +59,13 @@ export class ProjectileSpec {
   /** `flags` bit 0: `origin` is absolute, otherwise an offset from the native launch position. */
   static readonly ORIGIN_ABSOLUTE: i32 = 1;
 
+  /** A fresh view over shared scratch space, reset on the next scratch() call. */
+  static scratch(): ProjectileSpec {
+    const spec = ProjectileSpec.at(SHOT);
+    spec.clear();
+    spec.weapon = -1;
+    return spec;
+  }
   /** The spec at `ptr` in module memory. */
   static at(ptr: usize): ProjectileSpec {
     return changetype<ProjectileSpec>(ptr);
@@ -506,6 +528,7 @@ export class LaunchDecision {
    * (answering nothing) when it does not fit the result area.
    */
   setPath(kind: PathKind, speed: i64, param0: i64, param1: i64, points: StaticArray<i64>): bool {
+    if (points.length < 3 || points.length > 48 || points.length % 3 != 0) return false;
     const count = points.length / 3;
     const area = this.header(kind, speed, param0, param1, count);
     if (area == 0) return false;
@@ -525,6 +548,7 @@ export class LaunchDecision {
   }
 
   private header(kind: PathKind, speed: i64, param0: i64, param1: i64, count: i32): usize {
+    if ((kind == PathKind.Parabola || kind == PathKind.Spiral) && count != 1) return 0;
     if (!fits(this.request, 0, PATH_HEADER_BYTES + count * PATH_POINT_BYTES)) return 0;
     const area = this.request.area;
     store<i32>(area, <i32>kind, 0);

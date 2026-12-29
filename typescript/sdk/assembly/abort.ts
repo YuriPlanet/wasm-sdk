@@ -24,3 +24,9 @@ export function clientAbort(message: string | null, file: string | null, lineNum
   sys.client_log(changetype<usize>(text), text.byteLength);
   unreachable();
 }
+
+export function decoderAbort(message: string | null, file: string | null, lineNumber: u32, column: u32): void {
+  const text = line(message, file, lineNumber, column);
+  if (text.byteLength <= 4096) sys.decoder_log(changetype<usize>(text), text.byteLength);
+  unreachable();
+}

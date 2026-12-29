@@ -80,6 +80,8 @@ export function runClientEvents(ptr: usize, count: i32): void {
 
 // ---------------------------------------------------------------- Views
 
+export enum ClientSource { Mod, Map, Player }
+
 /** One client event (`ClientEventRecord`, 32 bytes), every field. */
 @unmanaged
 export class ClientEventRecord {
@@ -87,8 +89,8 @@ export class ClientEventRecord {
   get kind(): ClientEvent {
     return <ClientEvent>load<i32>(changetype<usize>(this), sys.CR_KIND);
   }
-  /** `Notify`: the sending module's source, 0 mod, 1 map. */
-  get source(): i32 {
+  /** `Notify`: the sending module's source (ClientSource). */
+  get source(): ClientSource {
     return load<i32>(changetype<usize>(this), sys.CR_SOURCE);
   }
   /** The node (`Click`, `Hover`, `Dismiss`) or cell (`MapClick`). */
@@ -118,7 +120,7 @@ export class ClientEventRecord {
   get cell(): Cell {
     return this.ref;
   }
-  /** `Notify`: whether the sender is the map's simulation module (else the mod's). */
+  /** `Notify`: whether the sender is the map's simulation module. */
   get fromMap(): bool {
     return this.source == 1;
   }
@@ -192,3 +194,23 @@ export class NotifyEvent extends ClientEventRecord {}
 /** `SimEvent`: one of this player's simulation events (`simEvent`). */
 @unmanaged
 export class ForwardedEvent extends ClientEventRecord {}
+
+/** DragStarted and DragMoved report screen coordinates. */
+@unmanaged
+export class DragEvent extends ClientEventRecord {
+  get x(): i32 { return this.id; }
+  get y(): i32 { return this.value; }
+}
+
+@unmanaged
+export class DragEndedEvent extends ClientEventRecord {
+  get released(): bool { return this.value == 1; }
+}
+
+@unmanaged
+export class ArtEndedEvent extends ClientEventRecord {}
+
+@unmanaged
+export class PlacementEndedEvent extends ClientEventRecord {
+  get placed(): bool { return this.value == 1; }
+}

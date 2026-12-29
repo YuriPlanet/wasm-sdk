@@ -1,8 +1,6 @@
 // @ts-nocheck: `tsc` rejects decorators on declared functions; AssemblyScript reads `@external` from them.
-// The raw `vera:sim@1.0` and `vera:client@1.0` imports (RFC 0001 appendix
-// 1.1 and 2.1). Every import returns its status and writes its value
-// through a trailing out pointer; `frame`, `budget_left`, `client_frame`
-// and `client_budget_left` alone return their value. AssemblyScript emits an
+// Raw simulation, client, Copilot and decoder host imports. Most return a
+// status and write their value through an out pointer. AssemblyScript emits an
 // import only when it is called, so a simulation module never imports a
 // client function and the other way round: the engine refuses a module
 // importing the other world's functions.
@@ -108,6 +106,23 @@ export declare function client_status(ptr: usize, len: i32): i32;
 export declare function client_budget_left(): i32;
 @external("vera:client@1.0", "client_rules_get")
 export declare function client_rules_get(sec: usize, sec_len: i32, key: usize, key_len: i32, out: usize, cap: i32, len_out: usize): i32;
+
+// Only a host-selected Copilot guest may combine these with simulation imports.
+@external("vera:copilot@1.0", "snapshot_capture")
+export declare function snapshot_capture(out: usize, cap: i32, len_out: usize): i32;
+@external("vera:copilot@1.0", "copilot_intents")
+export declare function copilot_intents(out: usize, cap: i32, len_out: usize): i32;
+@external("vera:copilot@1.0", "async_submit")
+export declare function async_submit(ptr: usize, len: i32, out: usize): i32;
+@external("vera:copilot@1.0", "async_receipt")
+export declare function async_receipt(ticket: i64, ack: i32, out: usize): i32;
+@external("vera:copilot@1.0", "order_at")
+export declare function order_at(frame: i32, ordinal: i32, ptr: usize, len: i32, out: usize): i32;
+
+@external("vera:decoder@1.0", "session_blob")
+export declare function session_blob(out: usize, cap: i32): i32;
+@external("vera:decoder@1.0", "log")
+export declare function decoder_log(ptr: usize, len: i32): void;
 
 // -------------------------------------------------------- Fixed layouts
 // Byte sizes and field offsets (appendix "Fixed layouts"). The SDK reads

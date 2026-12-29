@@ -267,9 +267,9 @@ export class ActionDef {
 // -------------------------------------------------------------- Triggers
 
 /** Most events, clauses per event, actions and bindings one `Trigger` holds; more make `done` answer `NO_HANDLE` (`Refused`). */
-export const MAX_EVENTS: i32 = 4;
-export const MAX_EVENT_CLAUSES: i32 = 4;
-export const MAX_ACTIONS: i32 = 8;
+export const MAX_EVENTS: i32 = 16;
+export const MAX_EVENT_CLAUSES: i32 = 16;
+export const MAX_ACTIONS: i32 = 32;
 export const MAX_BINDS: i32 = 8;
 
 const EVENT_BYTES: i32 = sys.EVENT_DEF_BYTES + MAX_EVENT_CLAUSES * sys.CLAUSE_BYTES;
@@ -559,7 +559,8 @@ export class Trigger {
    * `lastStatus()` the binding's status.
    */
   done(): TriggerRef {
-    if (this.overflow) {
+    if (this.overflow || !this.eventCount ||
+        (!this.actions.length && load<i32>(changetype<usize>(this.header), TD_DECIDE_KEY) == -1)) {
       check(Status.Refused);
       return NO_HANDLE;
     }
@@ -574,7 +575,12 @@ export class Trigger {
       at += len;
     }
     for (let i = 0; i < this.actions.length; i++) {
-      memory.copy(at, unchecked(this.actions[i]).ptr, sys.ACTION_DEF_BYTES);
+      const action = unchecked(this.actions[i]).ptr;
+      if (load<u32>(action + 8, sys.AP_TEXT_LEN) > 1024 || load<i32>(action) == ActionKind.CreateProjectile) {
+        check(Status.Refused);
+        return NO_HANDLE;
+      }
+      memory.copy(at, action, sys.ACTION_DEF_BYTES);
       at += sys.ACTION_DEF_BYTES;
     }
     if (check(sys.trigger_create(BUFFER, <i32>(at - BUFFER), OUT)) != Status.Ok) return NO_HANDLE;

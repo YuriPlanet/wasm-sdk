@@ -48,21 +48,81 @@ function writeEnum(file, name, entries, what, comment) {
   writeFileSync(join(out, file), text + "}\n");
 }
 
+// Extensions in the engine ABI that have not reached the bundled Rust SDK yet.
+// Keep the package generator standalone. scripts/abi.js checks these against an engine checkout.
+function extend(entries, id, names) {
+  for (const name of names.split(" ")) {
+    if (name !== "-") {
+      const known = entries.find(e => e.value === id || e.name === name);
+      if (!known) entries.push({ name, value: id, doc: [] });
+      else if (known.name !== name || known.value !== id) throw new Error("ABI conflict for " + name);
+    }
+    id++;
+  }
+  return entries.sort((a, b) => a.value - b.value);
+}
+
+const stock = (
+  "DeclareWinner DeclareLoser BeginProduction CreateTeam DestroyTeams AllToHunt " +
+  "Reinforce DropZoneFlare FireSale PlayMovie ShowText DestroyTrigger " +
+  "BeginAutocreate ChangeHouse AllowWin RevealAll RevealAround RevealZone " +
+  "PlaySound PlayTheme PlaySpeech ForceTrigger TimerStart TimerStop " +
+  "TimerExtend TimerShorten TimerSet SetGlobal ClearGlobal AutoBaseBuilding " +
+  "GrowShroud DestroyObject OneTimeSuperWeapon RepeatingSuperWeapon PreferredTarget AllChangeHouse " +
+  "MakeAlly MakeEnemy - SetVisibleMapArea PlayAnimAt DetonateWeaponAt " +
+  "PlayVoxelAnimAt IonStormStart IonStormStop LockInput UnlockInput CenterCamera " +
+  "- - Reshroud SpotlightBehavior EnableTrigger DisableTrigger " +
+  "RadarEvent SetLocal ClearLocal MeteorShower ReduceOre SellBuilding " +
+  "TurnOffBuilding TurnOnBuilding DamageBridgeAt LightFlashSmall LightFlashMedium LightFlashLarge " +
+  "AnnounceWin AnnounceLose EndScenario DestroyTag SetAmbientStep SetAmbientRate " +
+  "SetAmbientLight AiTriggersOn AiTriggersOff RatioAiTriggers RatioAircraft RatioInfantry " +
+  "RatioUnits ReinforceAt WakeUp WakeSleepers WakeHarmless WakeGroup " +
+  "VeinGrowth OreGrowth IceGrowth CreateParticleSystem RemoveParticleSystems LightningStrike " +
+  "GoBerserk FirestormOn FirestormOff IonCannonStrike NukeStrike ChemStrike " +
+  "ToggleTrainCargo PlaySoundAtRandomWaypoint PlaySoundAt PlayRadarMovie ReshroudAt LightningStormStrike " +
+  "TimerText FlashTeam TalkBubble SetTechLevel ReinforceByChrono CreateCrate " +
+  "IronCurtainAt PauseGame EvictOccupants JumpCamera Cheer SetSidebarTab " +
+  "FlashCameo StopSoundsAt PlayRadarMovieAndPause ClearSmudges DestroyAll DestroyAllBuildings " +
+  "DestroyAllLandUnits DestroyAllNavalUnits MindControlBase RestoreMindControlledBase CreateBuildingAt RestoreStartingTechnos " +
+  "ChronoScreenEffect TeleportAll SuperWeaponSetCharge RestoreStartingBuildings FlashBuildings SuperWeaponSetRecharge " +
+  "SuperWeaponResetRecharge SuperWeaponReset SetPreferredTargetCell ClearPreferredTargetCell SetAlternateBase ClearAlternateBase " +
+  "RadarBlackout SetDefensiveTargetCell ClearDefensiveTargetCell RetintRed RetintGreen RetintBlue " +
+  "HomeCamera AddAuxPower KillDrivers SetEvaVoice SetGroup"
+);
+
 // Properties: one constant per property in ID order.
 {
   const source = readRust("props.rs");
   const props = [...source.matchAll(/^\s*pub const (\w+): Prop = Prop\((\d+)\);/gm)].map((m) => [m[1], Number(m[2])]);
-  let text = header("props.rs") +
+  const entries = props.map(([name, value]) => ({ name, value }));
+  extend(entries, 243,
+    "BotStatus BotSeat BotFile BotDigest BotFrameOps TurretIdleFacing TurretTurnLimit Draggable ArtFit " +
+    "BuildCost VisibleBombAttachment CanEnter IsPrimaryFactory PerFactoryQueues UsesPerFactoryQueues");
+  for (const [i, kind] of ["Building", "Defense", "Infantry", "Vehicle", "Naval", "Aircraft"].entries()) {
+    extend(entries, 258 + 6 * i, ["Exists", "Generation", "BalanceOwed", "Suspended", "OnHold", "Waiting"]
+      .map(field => "Factory_" + kind + "_" + field).join(" "));
+  }
+  extend(entries, 294, ["Exists", "Generation", "BalanceOwed", "Suspended", "OnHold", "Type", "Progress", "Ready", "Queued"]
+    .map(field => "NativeFactory_" + field).join(" "));
+  let text = header("props.rs + engine extensions") +
     "/** A property ID (appendix section 7). A `.` in an engine name is written `_`. */\n" +
     "export type Prop = i32;\n\nexport namespace Prop {\n";
-  for (const [name, id] of props) text += `  export const ${name}: Prop = ${id};\n`;
+  for (const { name, value: id } of entries) text += `  export const ${name}: Prop = ${id};\n`;
   writeFileSync(join(out, "props.ts"), text + "}\n");
 }
 
-writeEnum("events.ts", "Event", implConsts("triggers.rs", "Event"), "triggers.rs `Event`",
+const events = implConsts("triggers.rs", "Event");
+extend(events, 1037, "OnBehavior OnBehaviorExpire");
+extend(events, 1056, "OrderSucceeded");
+writeEnum("events.ts", "Event", events, "triggers.rs + engine extensions",
   "Event kinds (appendix 4), numbered as the engine raises them.");
-writeEnum("actions.ts", "ActionKind", implConsts("lib.rs", "Action"), "lib.rs `Action`",
-  "Atomic action kinds (appendix 5.3); stock actions keep their numbers 0..145.");
+const actions = implConsts("lib.rs", "Action");
+extend(actions, 1, stock);
+extend(actions, 1020, "RemovePassenger");
+extend(actions, 1027, "CreateProjectile DetonateProjectile RemoveProjectile");
+extend(actions, 1037, "CreateTeamUnlimited DisbandTeam AddTeamMember RemoveTeamMember ApplyEffect");
+writeEnum("actions.ts", "ActionKind", actions, "lib.rs + engine extensions",
+  "Named stock and atomic actions, including reserved IDs. Check hasKind for availability.");
 console.log("wrote", out);
 
 // Event and decision views: the Rust SDK's `view!` and `decision!` blocks,
@@ -204,7 +264,7 @@ const HAND_WRITTEN_DECISIONS = new Set([
   const text = header("client.rs `NodeKind`, `ClientEvent`, `Local`") +
     enumText("NodeKind", enumVariants("NodeKind"),
       "Node kinds (appendix 7.10). Modules create all but `CameoGrid`, which only layouts make.") + "\n" +
-    enumText("ClientEvent", enumVariants("ClientEvent"),
+    enumText("ClientEvent", extend(enumVariants("ClientEvent"), 10, "DragStarted DragMoved DragEnded"),
       "Client event kinds (appendix 4.6), delivered to `client_on_events`.") + "\n" +
     enumText("ClientActionKind", implConsts("client.rs", "Local"),
       "Local action kinds (appendix 5.4) for `client_action`.");

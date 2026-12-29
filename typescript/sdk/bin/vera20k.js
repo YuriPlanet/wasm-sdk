@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // `vera20k build` and `vera20k watch`: compile a TypeScript module to
-// `rules.wasm`, `ui.wasm` or `bot.wasm` with the pinned AssemblyScript, as RFC 0001
+// a rules, UI, bot, Copilot or decoder guest with the pinned AssemblyScript, as RFC 0001
 // section 5a asks of the SDK's build command:
 //
 // - top-level code becomes the `vera_init` / `client_init` export, never a
@@ -56,7 +56,8 @@ function writeGenerated(dir, config) {
 /** A `node_modules` holding only this SDK, so a project resolves `@vera20k/sdk` to the SDK of this command. */
 let sdkModules;
 function sdkPath() {
-  if (sdkModules) return sdkModules;
+  // A long-running watch or build can outlive the temporary SDK link.
+  if (sdkModules && existsSync(join(sdkModules, "@vera20k", "sdk", "index.ts"))) return sdkModules;
   const root = mkdtempSync(join(tmpdir(), "vera20k-sdk-"));
   process.on("exit", () => rmSync(root, { recursive: true, force: true }));
   const link = join(root, "node_modules", "@vera20k", "sdk");

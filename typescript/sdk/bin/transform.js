@@ -24,6 +24,27 @@ const NEEDS = {
 const NAMED = /\bnamedAction\s*(?:<[^>()]*>)?\s*\(\s*([^,)]*)/g;
 
 export default class VeraTransform extends Transform {
+  // Decoders have no init hook. Run the compiler's initializer exactly once,
+  // before the engine requests its first buffer, without a Wasm start section.
+  afterCompile(module) {
+    if (globalThis.__vera20kBuild?.kind !== "decoder") return;
+    const b = this.binaryen;
+    const init = b.getExportInfo(module.getExport("__decoder_init")).value;
+    const buffer = b.getExportInfo(module.getExport("buffer")).value;
+    const ready = "vera.decoder.ready";
+    module.addGlobal(ready, b.i32, true, module.i32.const(0));
+    const start = module.if(module.i32.eqz(module.global.get(ready, b.i32)), module.block(null, [
+      module.global.set(ready, module.i32.const(1)),
+      module.call(init, [], b.none),
+    ]));
+    module.removeExport("__decoder_init");
+    module.removeExport("buffer");
+    module.addFunction("vera.decoder.buffer", b.i32, b.i32, [], module.block(null, [
+      start, module.call(buffer, [module.local.get(0, b.i32)], b.i32),
+    ], b.i32));
+    module.addFunctionExport("vera.decoder.buffer", "buffer");
+  }
+
   afterParse(parser) {
     const state = globalThis.__vera20kBuild;
     if (!state) return;
@@ -53,7 +74,7 @@ export default class VeraTransform extends Transform {
       for (const statement of source.statements) {
         const name = statement.name?.text;
         if (name && NEEDS[name] &&
-            (state.kind === "bot" && name === "on_rules" || !state.found.uses.has(name))) {
+            (["bot", "copilot"].includes(state.kind) && name === "on_rules" || !state.found.uses.has(name))) {
           statement.flags &= ~2; // CommonFlags.Export
         }
       }

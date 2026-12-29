@@ -34,6 +34,8 @@
     "assembly",
     "index.ts",
     "client.ts",
+    "copilot.ts",
+    "decoder.ts",
     "bin",
     "tsconfig.base.json",
     "README.md",
@@ -47,6 +49,7 @@
   },
   "scripts": {
     "tables": "node scripts/tables.js",
-    "test": "node scripts/test.js"
+    "test": "tsc -p scripts/tsconfig.json && node scripts/extended.js && node scripts/test.js",
+    "test:abi": "node scripts/abi.js"
   }
 }
