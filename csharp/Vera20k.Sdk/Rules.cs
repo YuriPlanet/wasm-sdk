@@ -22,6 +22,7 @@ public static class Rules
 
 public static class Types
 {
+    public static long BuildCost(long type) => Sim.Get(type, Prop.BuildCost);
     public static long Make(NameKind kind, int id) => Refs.Type(kind, id);
     public static long Any(NameKind kind) => Refs.Type(kind, -1);
     public static int Id(long reference) => Refs.TypeId(reference);

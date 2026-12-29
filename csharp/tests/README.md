@@ -7,12 +7,26 @@ there is no test runner `.csproj`, JavaScript, Node.js or Python dependency.
 
 ```powershell
 dotnet build csharp/tests/fixtures/EngineApi/Mod.slnx -c Release -m:1
-
+dotnet build csharp/tests/fixtures/ExtendedApi/Mod.slnx -c Release -m:1
 dotnet build csharp/tests/fixtures/GapApi/Mod.slnx -c Release -m:1
 dotnet build csharp/tests/fixtures/CampSearch/Rules/Rules.csproj -c Release -m:1
 dotnet build examples/csharp/seat-bot/Mod.slnx -c Release -m:1
 dotnet run --file csharp/tests/wasm.cs --no-cache -- smoke
 ```
+
+Run `dotnet run --file csharp/tests/wasm.cs --no-cache -- extended` to exercise
+the ExtendedApi fixtures separately. They check all 13 added order constructors,
+projectile and routine parameters, trigger rejection, UTF-8 text length, path
+bounds, factory and seat reads, UI dragging, both Copilot observation formats,
+64-bit tickets, and the decoder lifecycle with a synthetic copy operation.
+The Copilot and decoder tests grow memory to 32 and 64 MiB respectively.
+
+For a source comparison with an engine checkout, run
+`dotnet run --file csharp/tests/abi.cs --no-cache -- ../vera20k`. The optional
+argument is the engine root. This checks host registration macros against the
+generated imports and finalizer manifest, and compares the property, action,
+event, client event, node, client action and implemented query scope tables.
+It reads Rust source and does not compile or modify the engine.
 
 `wasm.cs -- smoke` executes the actual finalized rules/UI modules against an ABI
 mock with independently specified wire IDs. It verifies ordinary globals, both

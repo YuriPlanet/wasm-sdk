@@ -121,7 +121,7 @@ A `new Notification("Pong")` resolves the declared name and sends payloads with 
 - `Sim` exposes simulation reads, property writes, actions, queries, variables, rules INI access, triggers, orders and notifications.
 - `Client` exposes local reads, visible rules INI values, UI nodes and properties, camera actions, orders, messages, status templates and local storage.
 - `Refs` constructs house, type, cell and waypoint references, and provides global and client references. References use `long`.
-- `Query` builds object, house, cell, type, modifier and superweapon queries. Use `Page` with a reusable result array and `Where` or `WhereVariable` for filters, or `SearchFirst` to retain a query and cursor across callbacks. The SDK serializes query descriptors internally.
+- `Query` builds object, house, cell, type, modifier, projectile and superweapon queries. Use `Page` with a reusable result array and `Where` or `WhereVariable` for filters, or `SearchFirst` to retain a query and cursor across callbacks. The SDK serializes query descriptors internally.
 - `Trigger` and `TriggerEvent` encode trigger events, filters, actions and decision handlers. Event filter subjects use `FilterSubject`. Action targets use `Target`.
 - `Dispatch` registers event and decision handlers. `Decision` writes scalar answers and exposes typed views such as a projectile plan entry, mission outcome or movement step.
 - `ActionParams`, `EventRecord`, `DecideRecord` and `ClientEventRecord` follow the engine's packed ABI layouts.
@@ -242,15 +242,123 @@ missing from the Rust baseline) are declared directly in the existing C# generat
 checks for conflicts if the Rust baseline later catches up. Do not hand-edit
 `Generated/` files or modify the Rust SDK to update C#. No engine checkout,
 separate sync tool or JSON snapshot is needed for code generation.
-See [runtime tests](tests/README.md) for rules/UI and bot module checks.
+`tools/abi.json` uses `module/name` keys so that the two `log` imports remain distinct.
+See [runtime tests](tests/README.md) for the optional engine comparison and module checks.
 
 Normal Mod builds generate lifecycle exports, reserve the delivery buffer, adapt the NetWasm runtime imports, validate the final Wasm and append the engine metadata sections.
 
-## Engine API updates (RFC 0.6.2)
+## Engine API coverage
 
-The generated property table includes all 243 properties through `BridgeDeck`
-(242), including picture animation, `OnMap`, `SeatHouse` and `OnBridge`.
-The command table includes all 31 entries through `PlanCommit` (30).
+The SDK includes 303 properties through `NativeFactory.Queued` (302) and 31
+commands through `PlanCommit` (30). The engine selects which calls a module may
+use. Check `Sim.HasKind`, `Sim.LastStatus` or `Client.LastStatus` before relying
+on optional features. The [extended fixtures](tests/fixtures/ExtendedApi) show
+the wire formats exercised by the tests.
+
+### Projectiles, routines and targeting
+
+`Query.Projectiles()` searches the simulation. Supply a projectile type reference
+to `OfType` and a house reference to `OwnedBy`. For creation, the spec contains
+numeric IDs. Validate lookup results before extracting an ID from a reference.
+
+```csharp
+// During a simulation callback, with a valid origin, target and projectile type.
+var spec = new ProjectileSpec {
+    ProjectileType = Types.Id(projectileType),
+    Weapon = -1, Target = target
+};
+long shot = Actions.CreateProjectile(origin, spec, speed: 32, source: shooter);
+if (Sim.LastStatus == Status.Ok && shot != Refs.None)
+    Sim.Set(shot, Prop.Data0, 123);
+```
+
+With weapon ID −1, supply positive speed in leptons per frame. Such shots cause
+no weapon damage. A weapon ID allows speed zero to use the weapon's speed.
+`Actions.CreateProjectile` holds the 48-byte spec through the synchronous call.
+Use `Actions.DetonateProjectile` or `Actions.RemoveProjectile` for existing shots.
+Creation is a direct action and cannot be embedded in a trigger definition.
+
+`Actions.AttachRoutine(unit, RoutineKind.Kite, radiusCells: 8)` installs a
+routine. Use `DetachRoutine(unit)` or supply a specific kind. Zero selects
+defaults. Health floor uses per mille (1–1000, or −1 to disable), standoff and
+radius allow 1–64 cells, and hold duration allows 1–600 frames. For
+`SpyApproach`, pass the building as `target`. Use `Techno.SetTurretFacing` for
+a turn and `Sim.Modify` with `Prop.TurretIdleFacing` or `Prop.TurretTurnLimit`
+for persistent overrides. The decision form of `EventKind.TargetChanged` accepts
+a target reference through `Decision.Set`.
+
+`Decision.SetPath` accepts 1–16 triples. `Trigger.Create` returns zero with
+`Status.Refused` for definitions outside the 1–16 event, 0–32 action, 16 clauses
+per event and 1024 UTF-8 bytes per action limits. Include at least one action
+or a decision handler.
+
+### Client drag events and image sizing
+
+Call `Node.SetDraggable(node, true)` on a module-placed node. In `OnEvents`,
+`record.TryGetDragPosition(out int x, out int y)` returns screen coordinates
+for `ClientEvent.DragStarted` and `DragMoved`. At `DragEnded`, check
+`record.DragReleased` to distinguish release from cancellation. Use
+`Node.SetArtFit(node, ArtFit.Stretch)` on images or buttons. `Own` keeps
+native size and `Cut` clips the right and bottom edges. `record.Sender` exposes
+`ClientSource` separately from modifier `Source`. Only notifications carry
+a sender. Player-installed UI modules still use `VeraWorld=ui`.
+
+### Seats, factories and orders
+
+Simulation modules can inspect `House.BotStatus`, `BotSeat`, `BotFile`,
+`BotDigest` and `BotFrameOps` where the host allows it. The 51 properties at
+252–302 and provisional `EventKind.OrderSucceeded` require a host-selected
+standard player seat. Use `Types.BuildCost(type)`, `Techno.VisibleBombAttachment`,
+`Techno.IsPrimaryFactory` and `Query.Objects().CanEnter(unit)` for seat-specific
+reads. The latter selects candidate carriers from the entering unit's viewpoint.
+
+`new Factory(houseOrBuilding, FactoryKind.Vehicle)` exposes queue fields
+including `Exists`, `Generation`, `BalanceOwed`, `Suspended` and `OnHold`.
+`Waiting` counts demands specific to a building. `Factory.Native(building)`
+reads its own production queue. Check the status after each read, especially
+when the factory may be absent. `House.PerFactoryQueues` and
+`House.UsesPerFactoryQueues` distinguish rules configuration and active policy.
+
+Order constructors include `Harvest`, `Enter`, `CaptureBuilding`, `PlantC4`,
+`ForceAttackCell`, `Scatter`, `ToggleRepair`, `TogglePrimaryFactory`,
+`ToggleInfantryDeploy`, `UndeployBuilding`, `UnloadPassengers`,
+`SellWallAtCell` and `SuspendProduction`. `OrderSucceeded` covers successful
+commands without actor subjects. Actor commands still use `Commanded`.
+Stock action helpers include `DamageBridgeAt`, `FlashTeam` and
+`SuperWeaponSetRecharge`. The engine requires Ares for `FirestormOn`,
+`FirestormOff`, `SetEvaVoice` and `SetGroup`.
+
+### Specialized module builds
+
+| VeraWorld | Base class | Output | Allowed imports | Maximum |
+| --- | --- | --- | --- | --- |
+| copilot | CopilotModule | copilot.wasm | sim and copilot | 32 MiB |
+| decoder | DecoderModule | decoder.wasm | decoder | 64 MiB |
+
+Set `<VeraWorld>copilot</VeraWorld>` in a NetWasm project using this SDK.
+This builds a simulation guest for a standard player seat. It uses the bot
+lifecycle, omits `on_rules` and disallows variable declarations. Ordinary
+bots cannot import `vera:copilot@1.0`. This API is provisional. The host must
+select the seat policy and supply the relevant permissions and worker mode.
+
+`Copilot.SnapshotCapture` and `Copilot.Intents` accept a reusable byte span
+and return a length. Retry with enough space after a short-buffer refusal.
+After success, pass only the returned slice to `SeatSnapshot` or
+`CopilotIntents`, check `IsValid` before reading and finish reading before
+reusing the buffer. Snapshot values have individual statuses. `OrderAt`
+reports admission for a current-frame ordinal. In worker mode, a positive
+`AsyncSubmit` result is a ticket, negative values are `AsyncSubmission` codes.
+Read `AsyncReceipt` and acknowledge terminal receipts. Check `Sim.LastStatus`
+for every operation.
+
+For a launcher content decoder, set `<VeraWorld>decoder</VeraWorld>` and
+use an empty `{}` in `vera.json`. Implement `OnOpen`, `OnDecryptBlock` and
+`Close` on `DecoderModule`. The SDK owns the inter-call buffer and generates
+the four required exports. Input and output spans are callback-local. Return
+a nonnegative handle or written length on success, a negative error otherwise.
+`Decoder.SessionBlob` returns the full length even after a partial copy.
+`Decoder.Log` refuses lines over 4096 UTF-8 bytes. Content format and decoding
+logic belong to the module. The SDK supplies no keys or cryptographic algorithm.
 
 ### Bridges
 
@@ -431,8 +539,8 @@ MSBuild properties in the project or on `dotnet build` to target a Mod explicitl
 | VeraModAiSeats | 0 | 0–120, only for mod rules; add 8 MiB per mod AI seat |
 | VeraMemoryMiB | Source/world allowance | Optional smaller positive integer maximum, in MiB |
 
-Bot builds always allow 32 MiB, independently of VeraModuleSource; they cannot
-use VeraModAiSeats. UI modules cannot use seat memory. For controller rules,
+Bot and Copilot builds allow 32 MiB and Decoder builds allow 64 MiB regardless
+of VeraModuleSource. Only controller rules can use VeraModAiSeats. UI modules cannot use seat memory. For controller rules,
 the allowance is `32 + 8 * VeraModAiSeats` MiB. The engine grants that extra memory
 only when `[VeraWasm] Controller=yes` and the actual match has those mod AI seats.
 This build setting does not grant seats or permissions. Choose VeraMemoryMiB

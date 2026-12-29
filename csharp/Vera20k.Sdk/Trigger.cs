@@ -46,17 +46,32 @@ public sealed unsafe partial class Trigger
     public Trigger Enqueue(int handlerKey, Target target = Target.Subject) => Do(ActionKind.Module, target, new ActionParams { Id = handlerKey });
     public Trigger Decide(int handlerKey) { header.DecideKey = handlerKey; return this; }
 
+    private static long Refuse()
+    {
+        Sim.Check((int)Status.Refused);
+        return 0;
+    }
+
     public long Create()
     {
+        // Invalid counts or oversized UTF-8 operands fault the instance in the engine.
+        if (events.Count is < 1 or > 16 || actions.Count > 32 || (actions.Count == 0 && header.DecideKey == -1))
+            return Refuse();
         header.EventCount = events.Count;
         header.ActionCount = actions.Count;
         int size = TriggerHeader.ByteSize + actions.Count * ActionDef.ByteSize;
-        for (int i = 0; i < events.Count; i++) size += EventDef.ByteSize + events[i].Clauses.Count * Clause.ByteSize;
+        foreach (var entry in events)
+        {
+            if (entry.Clauses.Count > 16) return Refuse();
+            size += EventDef.ByteSize + entry.Clauses.Count * Clause.ByteSize;
+        }
         int textSize = 0;
         foreach (var action in actions)
         {
-            if (action.Text != null)
-                textSize += Encoding.UTF8.GetByteCount(action.Text);
+            if (action.Text == null) continue;
+            int length = Encoding.UTF8.GetByteCount(action.Text);
+            if (length > 1024) return Refuse();
+            textSize += length;
         }
         Span<byte> textBytes = textSize <= 1024 ? stackalloc byte[textSize] : GC.AllocateUninitializedArray<byte>(textSize);
         Span<byte> bytes = size <= 1024 ? stackalloc byte[size] : GC.AllocateUninitializedArray<byte>(size);

@@ -55,7 +55,7 @@ public static unsafe partial class Decision
     }
     public static bool SetPath(ref DecideRecord record, PathKind kind, long speed, long param0, long param1, ReadOnlySpan<long> points)
     {
-        if (points.Length % 3 != 0 || points.Length / 3 > 16) return false;
+        if (points.IsEmpty || points.Length % 3 != 0 || points.Length / 3 > 16) return false;
         int length = 32 + points.Length * sizeof(long);
         Span<byte> bytes = Area(ref record, 0, length);
         if (bytes.Length != length) return false;

@@ -1,7 +1,7 @@
 namespace Vera20k;
 
 /// <summary>Typed simulation actions. Text and binary parameters are owned by the SDK.</summary>
-public static class Actions
+public static partial class Actions
 {
     public static Status RunText(int kind, long target, string text)
     {

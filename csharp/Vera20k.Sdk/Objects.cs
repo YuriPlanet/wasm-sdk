@@ -93,6 +93,11 @@ public static class Techno
     {
     return Sim.Get(t, Prop.Facing);
   }
+    public static Status SetTurretFacing(long unit, int facing) => Sim.Set(unit, Prop.TurretFacing, facing);
+    public static long TurretIdleFacing(long unit) => Sim.Get(unit, Prop.TurretIdleFacing);
+    public static long TurretTurnLimit(long unit) => Sim.Get(unit, Prop.TurretTurnLimit);
+    public static bool VisibleBombAttachment(long unit) => Sim.Get(unit, Prop.VisibleBombAttachment) != 0;
+    public static bool IsPrimaryFactory(long building) => Sim.Get(building, Prop.IsPrimaryFactory) != 0;
     public static long TurretFacing(long t)
     {
     return Sim.Get(t, Prop.TurretFacing);
@@ -129,6 +134,13 @@ public static class House
     {
     return Sim.Order(h, order);
   }
+    public static BotStatus BotStatus(long house) => (BotStatus)Sim.Get(house, Prop.BotStatus);
+    public static int BotSeat(long house) => (int)Sim.Get(house, Prop.BotSeat);
+    public static string BotFile(long house) => Sim.GetText(house, Prop.BotFile);
+    public static string BotDigest(long house) => Sim.GetText(house, Prop.BotDigest);
+    public static long BotFrameOps(long house) => Sim.Get(house, Prop.BotFrameOps);
+    public static bool PerFactoryQueues(long house) => Sim.Get(house, Prop.PerFactoryQueues) != 0;
+    public static bool UsesPerFactoryQueues(long house) => Sim.Get(house, Prop.UsesPerFactoryQueues) != 0;
     public static long FromIndex(int index) => Refs.House(index);
 }
 

@@ -246,6 +246,66 @@ public enum Prop
     SeatHouse = 240,
     OnBridge = 241,
     BridgeDeck = 242,
+    BotStatus = 243,
+    BotSeat = 244,
+    BotFile = 245,
+    BotDigest = 246,
+    BotFrameOps = 247,
+    TurretIdleFacing = 248,
+    TurretTurnLimit = 249,
+    Draggable = 250,
+    ArtFit = 251,
+    BuildCost = 252,
+    VisibleBombAttachment = 253,
+    CanEnter = 254,
+    IsPrimaryFactory = 255,
+    PerFactoryQueues = 256,
+    UsesPerFactoryQueues = 257,
+    Factory_Building_Exists = 258,
+    Factory_Building_Generation = 259,
+    Factory_Building_BalanceOwed = 260,
+    Factory_Building_Suspended = 261,
+    Factory_Building_OnHold = 262,
+    Factory_Building_Waiting = 263,
+    Factory_Defense_Exists = 264,
+    Factory_Defense_Generation = 265,
+    Factory_Defense_BalanceOwed = 266,
+    Factory_Defense_Suspended = 267,
+    Factory_Defense_OnHold = 268,
+    Factory_Defense_Waiting = 269,
+    Factory_Infantry_Exists = 270,
+    Factory_Infantry_Generation = 271,
+    Factory_Infantry_BalanceOwed = 272,
+    Factory_Infantry_Suspended = 273,
+    Factory_Infantry_OnHold = 274,
+    Factory_Infantry_Waiting = 275,
+    Factory_Vehicle_Exists = 276,
+    Factory_Vehicle_Generation = 277,
+    Factory_Vehicle_BalanceOwed = 278,
+    Factory_Vehicle_Suspended = 279,
+    Factory_Vehicle_OnHold = 280,
+    Factory_Vehicle_Waiting = 281,
+    Factory_Naval_Exists = 282,
+    Factory_Naval_Generation = 283,
+    Factory_Naval_BalanceOwed = 284,
+    Factory_Naval_Suspended = 285,
+    Factory_Naval_OnHold = 286,
+    Factory_Naval_Waiting = 287,
+    Factory_Aircraft_Exists = 288,
+    Factory_Aircraft_Generation = 289,
+    Factory_Aircraft_BalanceOwed = 290,
+    Factory_Aircraft_Suspended = 291,
+    Factory_Aircraft_OnHold = 292,
+    Factory_Aircraft_Waiting = 293,
+    NativeFactory_Exists = 294,
+    NativeFactory_Generation = 295,
+    NativeFactory_BalanceOwed = 296,
+    NativeFactory_Suspended = 297,
+    NativeFactory_OnHold = 298,
+    NativeFactory_Type = 299,
+    NativeFactory_Progress = 300,
+    NativeFactory_Ready = 301,
+    NativeFactory_Queued = 302,
 }
 
 public enum NameKind
@@ -458,6 +518,9 @@ public enum ClientEvent
     SimEvent = 7,
     PlacementEnded = 8,
     ArtEnded = 9,
+    DragStarted = 10,
+    DragMoved = 11,
+    DragEnded = 12,
 }
 
 public enum IniSection
@@ -651,6 +714,7 @@ public enum EventKind
     OrderRefused = 1043,
     OnBehavior = 1037,
     OnBehaviorExpire = 1038,
+    OrderSucceeded = 1056,
 }
 
 public enum ActionKind
@@ -864,6 +928,28 @@ public enum ClientActionKind
     BeginPlacement = 9,
 }
 
+public enum ClientSource
+{
+    Mod = 0,
+    Map = 1,
+    Player = 2,
+}
+
+public enum BotStatus
+{
+    None = 0,
+    Waiting = 1,
+    Playing = 2,
+    Stopped = 3,
+}
+
+public enum ArtFit
+{
+    Own = 0,
+    Stretch = 1,
+    Cut = 2,
+}
+
 public enum Compare
 {
     Less = 0,
@@ -1031,6 +1117,7 @@ public enum QueryScope
     Tags = 6,
     Modifiers = 7,
     SuperWeapons = 8,
+    Projectiles = 9,
 }
 
 public enum QueryArea

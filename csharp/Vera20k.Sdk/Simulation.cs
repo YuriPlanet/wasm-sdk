@@ -21,6 +21,11 @@ public static unsafe partial class Sim
 
     public static long Action(ActionKind kind, long target, ActionParams parameters = default)
     {
+        if (kind == ActionKind.CreateProjectile && (parameters.Extra == 0 || parameters.ExtraLength != ProjectileSpec.ByteSize))
+        {
+            Check((int)Status.Refused);
+            return 0;
+        }
         long result = 0;
         Check(SimImports.Action((int)kind, target, (int)&parameters, ActionParams.ByteSize, (int)&result));
         return result;

@@ -10,6 +10,13 @@ Use .NET SDK 10 or newer and install the .NET 10 runtime for the file-based buil
 
 For an independent computer-seat bot (engine RFC 0.5.0), run `dotnet new vera-bot -o MyBot` and `dotnet build MyBot/Bot.slnx -c Release`. The template provides an empty `BotModule` skeleton with `<VeraWorld>bot</VeraWorld>` and produces only `MyBot/build/bot.wasm`; no strategy or sample behavior is included. Use `Globals.SeatHouse()` for the assigned house; bot builds omit `on_rules` and reject variable declarations. Copy the module into the engine settings folder's `Bots` directory and select it for a Skirmish computer seat.
 
+The SDK exposes projectile creation and queries, unit routines, turret modifiers,
+UI dragging, bot seat details and production queue reads. Use `VeraWorld=copilot`
+with `CopilotModule` for host-selected standard player guests and
+`VeraWorld=decoder` with `DecoderModule` for launcher content decoders.
+These specialized targets allow 32 and 64 MiB respectively. Player-installed
+UI modules continue to use `VeraWorld=ui`.
+
 See the [C# SDK documentation](https://github.com/YuriPlanet/wasm-sdk/blob/main/csharp/README.md) for examples, build settings, and runtime constraints.
 
 SDK 0.1.0 includes scalar lowering for NetWasm ordinal literal comparisons,

@@ -4,6 +4,9 @@ namespace Vera20k;
 
 public sealed unsafe partial class Query
 {
+    public static Query Projectiles() => new(QueryScope.Projectiles);
+    /// <summary>Standard player seat only. Filters candidate carriers from the entering unit's viewpoint.</summary>
+    public Query CanEnter(long unit) => SeenBy(unit).Where(Prop.CanEnter, Op.Eq, 1);
     public static Query Modifiers() => new(QueryScope.Modifiers);
     public static Query SuperWeapons() => new(QueryScope.SuperWeapons);
 

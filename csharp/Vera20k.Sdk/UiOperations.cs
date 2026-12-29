@@ -57,6 +57,10 @@ public static class Node
     public static bool ArtLoop(long node) => Client.Get(node, Prop.ArtLoop) != 0;
     /// <summary>When false, holds the last frame and delivers ClientEvent.ArtEnded once per play.</summary>
     public static Status SetArtLoop(long node, bool loop) => Client.Set(node, Prop.ArtLoop, loop ? 1 : 0);
+    public static bool Draggable(long node) => Client.Get(node, Prop.Draggable) != 0;
+    public static Status SetDraggable(long node, bool value) => Client.Set(node, Prop.Draggable, value ? 1 : 0);
+    public static ArtFit ArtFit(long node) => (ArtFit)Client.Get(node, Prop.ArtFit);
+    public static Status SetArtFit(long node, ArtFit fit) => Client.Set(node, Prop.ArtFit, (int)fit);
     public static bool Visible(long node) => Client.Get(node, Prop.Visible) != 0;
     public static Status SetVisible(long node, bool value) => Client.Set(node, Prop.Visible, value ? 1 : 0);
     public static Status SetEnabled(long node, bool value) => Client.Set(node, Prop.Enabled, value ? 1 : 0);

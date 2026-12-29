@@ -15,10 +15,13 @@ try
     string[][] allowed = [
         ["rules", "map", "0", "16"], ["ui", "map", "0", "16"],
         ["rules", "mod", "0", "32"], ["ui", "mod", "0", "32"],
+        ["copilot", "map", "0", "32"], ["decoder", "map", "0", "64"],
         ["bot", "map", "0", "32"], ["rules", "mod", "1", "40"],
         ["rules", "mod", "120", "992"], ["rules", "mod", "1", "16"]
     ];
     (string[] Values, string Diagnostic)[] refused = [
+        (["copilot", "map", "0", "33"], "VeraMemoryMiB must be an integer from 1 to 32"),
+        (["decoder", "map", "0", "65"], "VeraMemoryMiB must be an integer from 1 to 64"),
         (["rules", "map", "0", "17"], "VeraMemoryMiB must be an integer from 1 to 16"),
         (["ui", "mod", "0", "33"], "VeraMemoryMiB must be an integer from 1 to 32"),
         (["bot", "mod", "0", "33"], "VeraMemoryMiB must be an integer from 1 to 32"),
@@ -29,7 +32,7 @@ try
         (["rules", "mod", "121", "32"], "VeraModAiSeats must be an integer from 0 to 120."),
         (["rules", "mod", "-1", "32"], "VeraModAiSeats must be an integer from 0 to 120."),
         (["rules", "other", "0", "16"], "VeraModuleSource must be map or mod."),
-        (["other", "mod", "0", "16"], "VeraWorld must be rules, ui or bot."),
+        (["other", "mod", "0", "16"], "VeraWorld must be rules, ui, bot, copilot or decoder."),
         (["rules", "mod", "0", "0"], "VeraMemoryMiB must be an integer from 1 to 32"),
         (["rules", "mod", "0", "1.5"], "VeraMemoryMiB must be an integer from 1 to 32")
     ];
@@ -64,7 +67,7 @@ try
     if (File.Exists(rejectedOutput)) throw new InvalidDataException("Rejected finalization wrote an output module.");
     Run("VeraMemoryMiB must be an integer from 1 to 16 for this module.", "build", Path.Combine(fixture, "Rules/Rules.csproj"), "-c", "Release", "-m:1",
         "-p:VeraModuleSource=map", "-p:VeraMemoryMiB=17");
-    Console.WriteLine("PASS memory: 8 valid / 13 rejected policies, Map/Mod/seat Wasm maxima, expected rejection diagnostics and no rejected output");
+    Console.WriteLine($"PASS memory: {allowed.Length} valid / {refused.Length} rejected policies, Map/Mod/seat Wasm maxima, expected rejection diagnostics and no rejected output");
     return 0;
 }
 catch (Exception error) { Console.Error.WriteLine(error); return 1; }

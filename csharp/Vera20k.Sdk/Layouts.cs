@@ -140,6 +140,19 @@ public struct ClientEventRecord
     public const int ByteSize = 32;
     [FieldOffset(0)] public ClientEvent Kind;
     [FieldOffset(4)] public int Source;
+    public readonly ClientSource Sender => (ClientSource)Source;
+    public readonly bool TryGetDragPosition(out int x, out int y)
+    {
+        if (Kind is ClientEvent.DragStarted or ClientEvent.DragMoved)
+        {
+            x = Id;
+            y = Value;
+            return true;
+        }
+        x = y = 0;
+        return false;
+    }
+    public readonly bool DragReleased => Kind == ClientEvent.DragEnded && Value == 1;
     [FieldOffset(8)] public long Reference;
     [FieldOffset(16)] public int Id;
     [FieldOffset(20)] public int Value;
@@ -185,6 +198,7 @@ public struct PropValue
 public struct ProjectileSpec
 {
     public const int ByteSize = 48;
+    public const int AbsoluteOrigin = 1;
     [FieldOffset(0)] public int ProjectileType;
     [FieldOffset(4)] public int Weapon;
     [FieldOffset(8)] public long Target;
