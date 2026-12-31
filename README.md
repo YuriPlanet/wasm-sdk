@@ -149,7 +149,7 @@ Run `cargo build --release` in the example directory.
 | Kill stars | Shows kills and rank above each unit. Every two kills add a rank, up to 10. | [TypeScript](examples/typescript/kill-stars) · [C#](examples/csharp/kill-stars) |
 | Muster Field | Recruit mercenaries, merge three of a kind and fight waves of enemies. | [Rust](examples/rust/muster-field) · [TypeScript](examples/typescript/muster-field) · [C#](examples/csharp/muster-field) |
 | AutoPlay Bot | Reads the current rules to decide what to build and train. | [Rust](examples/rust/autoplay-bot) |
-| AutoPlay Co-pilot | Automates construction, training or combat while leaving units in control groups to the player. | [Rust](examples/rust/autoplay-copilot) |
+| Auto Commander (AutoPlay Co-pilot) | Automates construction, training or combat while leaving units in control groups to the player. | [Rust](examples/rust/autoplay-copilot) |
 
 ## Tests
 

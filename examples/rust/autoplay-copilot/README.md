@@ -1,25 +1,49 @@
-# AutoPlay Co-pilot (`autoplay_copilot.wasm`)
+# Auto Commander (AutoPlay Co-pilot)
 
-A clean-room, faction-agnostic player co-pilot client module (`vera:client@1.0`, RFC 0001 0.6.7) for VERA20k, inspired by community AutoPlay work (`@HaoJun0823`).
+Auto Commander helps you play your own side in offline Skirmish. It is a
+player co-pilot inspired by the community AutoPlay work of @HaoJun0823.
+The separate [AutoPlay Bot](../autoplay-bot) plays a computer seat.
 
-Unlike a bot (`Bots/*.wasm`), a player co-pilot runs locally on the player's own machine in the isolated `Source::Player` UI slot (`Copilots/*.wasm`) and assists a human player through standard player orders (`client_send_order`) whenever the match enables **Allow automation** (`AutomationAllowed`).
+## Using the co-pilot
 
-## What it does
+1. In **Options → Mods → Get Mods**, download **Auto Commander** when available.
+2. Pick the co-pilot and enable **Allow Automation**. In 0.5.4 both settings
+   are in Skirmish. On newer builds you can also use **Options → Extensions**.
+   This permission allows other client modules in the match to issue orders too.
+3. Start Skirmish. Click **Settings** at the top left to choose tasks, then
+   **Close** to hide the panel. Click **Auto Commander** to start or stop.
 
-- **Collapsible in-game Settings UI (no hotkeys required):** Adds a compact top-left bar (`AutoPlay: ON / OFF / LOCKED` + `Settings`). Clicking **Settings** opens a dismissable overlay with four plain-English toggles: **Build Base** (MCV, power, harvesters, auto-repair, and base defenses), **Train Army**, **Fight & Attack** (base defense and attack waves), and **Superweapons**. All settings persist in isolated `Storage`; `Ctrl+Shift+A` remains available as an optional shortcut.
-- **Room-switch aware:** Checks global `AutomationAllowed` every cycle. When a match or online room leaves automation off, the HUD displays `AutoPlay: LOCKED` and issues zero orders.
-- **Hands off manual control (RFC 0.6.4):**
-  - Any unit assigned to a player control group (`Prop::ControlGroup >= 0`) is strictly reserved for the player.
-  - Any unit that receives a manual `Commanded` event (`CommandIssuer::Player`) is left alone for 30 seconds before the co-pilot will touch it again.
-- **Dynamic rules discovery (RFC 0.6.6):** Inspects buildable types via `client::find_page` (`Buildable=1`) and `client::rules_get`, adapting automatically to Allies, Soviet, Yuri, and custom mods without hardcoded unit names.
-- **Budget & rate-limit friendly (RFC 0.6.3):** Caps automated orders per cycle, throttles work via `client::budget_left()`, blacklists refused building cells from `OrderRefused` (`CannotPlace`), and backs off cleanly on `RateLimited`.
+Each match starts with Auto Commander off. The individual task choices carry
+over when storage is available. Turning it off stops new orders. The game
+can still finish orders already given.
 
-## Build
+| Task | What it does |
+| --- | --- |
+| Build Base | Deploys the MCV, expands the base, manages miners, and repairs damaged buildings. |
+| Train Army | Trains infantry and builds vehicles and aircraft. |
+| Fight & Attack | Sends idle units to defend or attack visible enemies. |
+| Superweapons | Fires ready offensive superweapons at visible enemy structures. |
+
+Units in a control group stay under your control. A manual order also
+reserves the unit for 450 simulation frames. The co-pilot uses ordinary
+player orders and only the information the game makes available to you.
+
+## Building and checking the example
+
+From the SDK root, with Rust and Node.js installed, run
 
 ```sh
 rustup target add wasm32-unknown-unknown
 cd examples/rust/autoplay-copilot
-cargo build --release
+cargo build --locked --release
+node test-controls.mjs
 ```
 
-Copy `target/wasm32-unknown-unknown/release/autoplay_copilot.wasm` into your `<VERA settings dir>/Copilots/` directory (beside `VERA.INI` and `Bots/`). In builds with the Skirmish Co-pilot menu, pick it directly on the **Skirmish** screen (which also turns on **Allow automation** for offline Skirmish); otherwise pick it under **Options → Extensions → Co-pilot** and enable **Allow automation** in Skirmish Game Options, Options → Gameplay / Extensions, or a consenting Multiplayer room's Game Options.
+The test runs the compiled module with a small host that checks the overlay,
+task preferences and automation switch. To check gameplay, copy
+`target/wasm32-unknown-unknown/release/autoplay_copilot.wasm` into
+`Copilots/` beside `VERA.INI`, select it, and play Skirmish.
+
+To test stopping, switch off Auto Commander while a building is under
+construction. When it finishes, it should stay ready for you to place.
+Switching back on with **Build Base** enabled lets the co-pilot place it.

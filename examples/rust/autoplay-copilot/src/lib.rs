@@ -32,9 +32,6 @@ const ATTACK_WAVE_SIZE: usize = 6;
 /// Frames to leave manually commanded units untouched (30s at 15 FPS).
 const MANUAL_HOLD_FRAMES: i32 = 450;
 
-const HOTKEY_NAME: &str = "AutoPlayToggle";
-const HOTKEY_CHORD: &str = "Ctrl+Shift+A";
-
 /// Minimum simulation frames between automated decision cycles (~1 second at 15 FPS).
 const DECISION_INTERVAL: i32 = 15;
 /// Cap automated orders per decision cycle to stay comfortably within the
@@ -148,12 +145,11 @@ impl TrackedRepair {
 struct CopilotState {
     flags: u8,
     settings_open: bool,
-    just_dismissed: bool,
-    hotkey_id: i32,
     last_sim_frame: i32,
     backoff_until: i32,
     last_deploy_frame: i32,
     last_attack_frame: i32,
+    next_storm_frame: i32,
     last_place_cell: i64,
     base_cell: i64,
     train_cycle: u32,
@@ -168,14 +164,13 @@ struct CopilotState {
 impl CopilotState {
     const fn new() -> Self {
         Self {
-            flags: DEFAULT_FLAGS,
+            flags: DEFAULT_FLAGS & !FLAG_MASTER,
             settings_open: false,
-            just_dismissed: false,
-            hotkey_id: -1,
             last_sim_frame: -DECISION_INTERVAL,
             backoff_until: 0,
             last_deploy_frame: -120,
             last_attack_frame: 0,
+            next_storm_frame: 0,
             last_place_cell: NO_HANDLE,
             base_cell: NO_HANDLE,
             train_cycle: 0,
@@ -213,7 +208,7 @@ impl CopilotState {
     }
 
     fn save_prefs(&self) {
-        let data = [PREFS_VERSION, self.flags];
+        let data = [PREFS_VERSION, self.flags & !FLAG_MASTER];
         let _ = Storage::write(PREFS_KEY, &data);
     }
 
@@ -404,7 +399,6 @@ static STATE: CellState<CopilotState> = CellState::new(CopilotState::new());
 static BTN_MASTER: NodeSlot = NodeSlot::new();
 static BTN_SETTINGS: NodeSlot = NodeSlot::new();
 static PANEL_SETTINGS: NodeSlot = NodeSlot::new();
-static LBL_TITLE: NodeSlot = NodeSlot::new();
 static BTN_BASE: NodeSlot = NodeSlot::new();
 static BTN_TRAIN: NodeSlot = NodeSlot::new();
 static BTN_COMBAT: NodeSlot = NodeSlot::new();
@@ -681,24 +675,23 @@ fn make_panel_button(parent: Node) -> Option<Node> {
 fn start() {
     let st = STATE.get_mut();
     st.load_prefs();
+    // Each match starts under manual control. Keep the individual task choices.
+    st.flags &= !FLAG_MASTER;
     st.settings_open = false;
-    st.just_dismissed = false;
     st.last_hud_key = u32::MAX;
-
-    let _ = Local::register_hotkey(HOTKEY_NAME, HOTKEY_CHORD);
-    st.hotkey_id = Hotkey::id(HOTKEY_NAME).unwrap_or(-1);
 
     // Compact top-left strip clear of the top bar and radar (idempotent across catch-up).
     if BTN_MASTER.get().is_none() {
-        if let Some(btn) = make_top_button(12, 42, 126, 22) {
+        if let Some(btn) = make_top_button(12, 42, 182, 22) {
             BTN_MASTER.set(btn);
         }
     }
     if BTN_SETTINGS.get().is_none() {
-        if let Some(btn) = make_top_button(142, 42, 74, 22) {
+        if let Some(btn) = make_top_button(198, 42, 82, 22) {
             BTN_SETTINGS.set(btn);
         }
     }
+    // Player overlays cannot request outside-click dismissal. The Settings button closes the panel.
     if PANEL_SETTINGS.get().is_none() {
         if let Ok(panel) = Ui::create_with(
             NodeKind::Column,
@@ -708,19 +701,9 @@ fn start() {
                 (Prop::Y, 68),
                 (Prop::Gap, 0),
                 (Prop::Visible, 0),
-                (Prop::Dismissable, 1),
             ],
         ) {
             PANEL_SETTINGS.set(panel);
-            if let Ok(title) = Ui::create_with(
-                NodeKind::Text,
-                panel,
-                &[(Prop::Width, i64::from(PANEL_ROW_W)), (Prop::Height, 18)],
-            ) {
-                let _ = title.set_label("AutoPlay Settings");
-                let _ = title.set_clickable(true);
-                LBL_TITLE.set(title);
-            }
             for slot in [&BTN_BASE, &BTN_TRAIN, &BTN_COMBAT, &BTN_SUPERWEAPON] {
                 if let Some(btn) = make_panel_button(panel) {
                     slot.set(btn);
@@ -750,11 +733,11 @@ fn update_hud(st: &mut CopilotState, show: bool, allowed: bool) {
         let _ = master.set_visible(show);
         if show {
             let label = if !allowed {
-                "AutoPlay: LOCKED"
+                "Auto Commander: LOCKED"
             } else if st.master_on() {
-                "AutoPlay: ON"
+                "Auto Commander: ON"
             } else {
-                "AutoPlay: OFF"
+                "Auto Commander: OFF"
             };
             let _ = master.set_label(label);
             let _ = master.set_enabled(allowed);
@@ -809,20 +792,12 @@ fn toggle_flag(st: &mut CopilotState, bit: u8, announce: bool) {
     if announce {
         let _ = Local::show_message(
             if st.master_on() {
-                "AutoPlay Co-pilot ON"
+                "Auto Commander ON"
             } else {
-                "AutoPlay Co-pilot OFF"
+                "Auto Commander OFF"
             },
             0,
         );
-    }
-}
-
-fn on_dismiss(event: &ClientEventRecord) {
-    let st = STATE.get_mut();
-    if event.node() == PANEL_SETTINGS.get() {
-        st.settings_open = false;
-        st.just_dismissed = true;
     }
 }
 
@@ -832,11 +807,7 @@ fn on_click(event: &ClientEventRecord) {
     if node == BTN_MASTER.get() {
         toggle_flag(st, FLAG_MASTER, true);
     } else if node == BTN_SETTINGS.get() {
-        if st.just_dismissed {
-            st.just_dismissed = false;
-        } else {
-            st.settings_open = !st.settings_open;
-        }
+        st.settings_open = !st.settings_open;
     } else if node == BTN_BASE.get() {
         toggle_flag(st, FLAG_BASE, false);
     } else if node == BTN_TRAIN.get() {
@@ -845,17 +816,6 @@ fn on_click(event: &ClientEventRecord) {
         toggle_flag(st, FLAG_COMBAT, false);
     } else if node == BTN_SUPERWEAPON.get() {
         toggle_flag(st, FLAG_SUPERWEAPON, false);
-    }
-}
-
-fn on_hotkey(event: &ClientEventRecord) {
-    let st = STATE.get_mut();
-    if st.hotkey_id >= 0 && event.id == st.hotkey_id {
-        if client::get(Global, Prop::AutomationAllowed) != Ok(1) {
-            let _ = Local::show_message("AutoPlay Co-pilot LOCKED (Allow automation is off)", 0);
-            return;
-        }
-        toggle_flag(st, FLAG_MASTER, true);
     }
 }
 
@@ -929,7 +889,6 @@ fn render(_dt: f32, _alpha: f32) {
     let allowed = show && client::get(Global, Prop::AutomationAllowed) == Ok(1);
 
     let st = STATE.get_mut();
-    st.just_dismissed = false;
     update_hud(st, show, allowed);
 
     if !allowed || !st.master_on() {
@@ -1194,7 +1153,7 @@ fn render(_dt: f32, _alpha: f32) {
         && orders.left > 0
         && client::budget_left() >= BUDGET_GUARD
     {
-        fire_ready_superweapons(me, &mut orders);
+        fire_ready_superweapons(st, me, now, &mut orders);
     }
 }
 
@@ -1507,20 +1466,29 @@ fn pick_combat_unit(
     Some(candidates[(cycle as usize) % count])
 }
 
-fn is_offensive_strike_sw(sw_ty: TypeRef) -> bool {
+fn offensive_strike_delay(sw_ty: TypeRef) -> Option<i32> {
     let mut name_buf = [0u8; 48];
     let Ok(sec) = client::name_of(NameKind::SuperWeapon, sw_ty.id(), &mut name_buf) else {
-        return false;
+        return None;
     };
     let mut kind_buf = [0u8; 32];
     let Ok(kind) = client::rules_get(sec, "Type", &mut kind_buf) else {
-        return false;
+        return None;
     };
     let t = kind.trim();
-    eq_ignore_ascii_case(t, "MultiMissile")
-        || eq_ignore_ascii_case(t, "LightningStorm")
+    if eq_ignore_ascii_case(t, "LightningStorm") {
+        // A fast recharge can finish during the countdown or the storm itself.
+        if client::get(Global, Prop::IonStormActive) == Ok(1) {
+            return None;
+        }
+        let warning = rule_int("General", "LightningDeferment", 250).max(0);
+        let duration = rule_int("General", "LightningStormDuration", 180).max(0);
+        return Some(warning.saturating_add(duration).saturating_add(DECISION_INTERVAL));
+    }
+    (eq_ignore_ascii_case(t, "MultiMissile")
         || eq_ignore_ascii_case(t, "PsychicDominator")
-        || eq_ignore_ascii_case(t, "GeneticMutator")
+        || eq_ignore_ascii_case(t, "GeneticMutator"))
+        .then_some(0)
 }
 
 fn find_nearest_ore(me: House, base: Cell) -> Option<Cell> {
@@ -1569,9 +1537,8 @@ fn find_visible_enemy(
     let mut find = Find::objects()
         .seen_by(me)
         .where_prop(Prop::OnMap, Op::Eq, 1)
-        .where_prop(Prop::Visible, Op::Eq, 1)
-        .where_prop(Prop::HealthPercent, Op::Gt, 0)
-        .where_prop(Prop::Relation, Op::Eq, Relation::Enemy as i64);
+        .where_prop(Prop::Owner, Op::Ne, me.0)
+        .where_prop(Prop::HealthPercent, Op::Gt, 0);
     if buildings_only {
         find = find.where_prop(Prop::Category, Op::Eq, Category::Building as i64);
     }
@@ -1589,6 +1556,16 @@ fn find_visible_enemy(
         };
         for &raw in &page[..count] {
             let obj = Techno(raw);
+            // Client queries already return only objects in sight. On 0.5.4
+            // Relation is available on the displayed owner.
+            let Ok(owner) = client::get(obj, Prop::Owner) else {
+                continue;
+            };
+            if owner == NO_HANDLE
+                || client::get(House(owner), Prop::Relation) != Ok(Relation::Enemy as i64)
+            {
+                continue;
+            }
             let Ok(c) = client::get(obj, Prop::Cell) else {
                 continue;
             };
@@ -1647,7 +1624,7 @@ fn run_combat(
     }
 }
 
-fn fire_ready_superweapons(me: House, orders: &mut OrderCap) {
+fn fire_ready_superweapons(st: &mut CopilotState, me: House, now: i32, orders: &mut OrderCap) {
     let Some((_, target_cell)) = find_visible_enemy(me, None, true) else {
         return;
     };
@@ -1664,8 +1641,17 @@ fn fire_ready_superweapons(me: House, orders: &mut OrderCap) {
         }
         if let Ok(ty_raw) = client::get(Techno(raw), Prop::Type) {
             let ty = TypeRef(ty_raw);
-            if ty_raw != NO_HANDLE && is_offensive_strike_sw(ty) {
-                orders.send(&Order::launch_super_weapon(ty, target_cell));
+            if ty_raw == NO_HANDLE {
+                continue;
+            }
+            let Some(delay) = offensive_strike_delay(ty) else {
+                continue;
+            };
+            if delay > 0 && now < st.next_storm_frame {
+                continue;
+            }
+            if orders.send(&Order::launch_super_weapon(ty, target_cell)) && delay > 0 {
+                st.next_storm_frame = now.saturating_add(delay);
             }
         }
     }
@@ -1675,7 +1661,5 @@ vera20k_sdk::on_start!(start);
 vera20k_sdk::on_render!(render);
 vera20k_sdk::on_client_event!(
     ClientEvent::Click => on_click,
-    ClientEvent::Dismiss => on_dismiss,
-    ClientEvent::Hotkey => on_hotkey,
     ClientEvent::SimEvent => on_sim_event,
 );
