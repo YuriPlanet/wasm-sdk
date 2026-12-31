@@ -22,6 +22,18 @@ public sealed class Mod : RulesModule
 
     private static bool Rejected(Trigger trigger) => trigger.Create() == 0 && Sim.LastStatus == Status.Refused;
 
+    private static bool CheckActions()
+    {
+        long cell = Refs.Cell(3, 4);
+        long house = Refs.House(2);
+        return Actions.NukeStrike(cell) == Status.Refused &&
+            Actions.ShowText("目标 A") == Status.Ok &&
+            Actions.TimerSet(37) == Status.Ok &&
+            Actions.SuperWeaponReset(house, Refs.Type(NameKind.SuperWeapon, 4)) == Status.Ok &&
+            Actions.Damage(55, 90, Refs.Type(NameKind.Warhead, 7), 88) == Status.Ok &&
+            Actions.CreateObject(cell, Refs.Type(NameKind.TechnoType, 42), house) == 4294967301L;
+    }
+
     private static bool CheckTriggerLimits()
     {
         var events = Trigger.On(EventKind.Timer).Enqueue(1);
@@ -56,6 +68,7 @@ public sealed class Mod : RulesModule
         Actions.SuperWeaponSetRecharge(5, Refs.Type(NameKind.SuperWeapon, 4), 66);
         Actions.SetDefensiveTargetCell(5, Refs.Cell(3, 4));
         Actions.SetGroup(55, 8);
+        if (!CheckActions()) return;
         Sim.Log("rules ok");
     }
 

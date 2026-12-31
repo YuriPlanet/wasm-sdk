@@ -2,12 +2,6 @@ namespace Vera20k;
 
 public static partial class Actions
 {
-    private static Status Run(ActionKind kind, long target, ActionParams parameters = default)
-    {
-        Sim.Action(kind, target, parameters);
-        return Sim.LastStatus;
-    }
-
     /// <summary>Creates one projectile at an object or cell. Use type IDs, not references, in the spec.
     /// With Weapon = -1, supply a positive speed in leptons per frame.</summary>
     public static unsafe long CreateProjectile(long origin, ProjectileSpec spec, int speed = 0, long source = Refs.None)

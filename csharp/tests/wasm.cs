@@ -248,6 +248,22 @@ internal static class ExtendedTests
                     case 132: Check.Equal(4, h.I32(p)); Check.Equal(66L, h.I64(p + 16)); break;
                     case 140: Check.Equal(Cell, h.I64(p + 32)); break;
                     case 149: Check.Equal(55L, target); Check.Equal(8L, h.I64(p + 16)); break;
+                    case 95: // NukeStrike
+                        Check.Equal(Cell, target); Check.True(h.Bytes(p, 72).IndexOfAnyExcept((byte)0) < 0);
+                        return 3; // Refused
+                    case 11: // ShowText
+                        Check.Equal(0L, target); Check.Equal("目标 A", h.Text(h.I32(p + 56), h.I32(p + 60))); break;
+                    case 27: // TimerSet
+                        Check.Equal(0L, target); Check.Equal(37L, h.I64(p + 16)); break;
+                    case 134: // SuperWeaponReset
+                        Check.Equal((1L << 47) | 2, target); Check.Equal(4, h.I32(p)); break;
+                    case 1006: // Damage
+                        Check.Equal(55L, target); Check.Equal(7, h.I32(p));
+                        Check.Equal(90L, h.I64(p + 16)); Check.Equal(88L, h.I64(p + 48)); break;
+                    case 1008: // CreateObject
+                        Check.Equal(Cell, target); Check.Equal(42, h.I32(p)); Check.Equal(255, h.I32(p + 4));
+                        Check.Equal((1L << 47) | 2, h.I64(p + 40));
+                        h.Put64(a[4].AsInt32(), 4294967301L); return 0;
                 }
                 h.Put64(a[4].AsInt32(), kind == 1027 ? 700 : 0);
                 return 0;
@@ -256,7 +272,7 @@ internal static class ExtendedTests
         host.Call("vera_init"); host.Call("on_frame");
         Check.Equal("rules ok", log);
         Check.Sequence(new[] { 7, 10, 14, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26 }, orders);
-        Check.Sequence(new[] { 1043, 1044, 1027, 1028, 1029, 132, 140, 149 }, actions);
+        Check.Sequence(new[] { 1043, 1044, 1027, 1028, 1029, 132, 140, 149, 95, 11, 27, 134, 1006, 1008 }, actions);
         int record = Delivery(module);
         host.Bytes(record, 576).Clear();
         host.Put32(record + 148, record + 160); host.Put32(record + 152, 416);
