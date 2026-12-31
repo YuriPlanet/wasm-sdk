@@ -99,7 +99,7 @@ public static unsafe partial class Sim
 
     public static FindResult Find(Query query, Span<long> output, long after = 0)
     {
-        if (!query.CanEncode) { Check((int)Status.Refused); return default; }
+        if (!query.CanSubmit(client: false)) { Check((int)Status.Refused); return default; }
         Span<byte> buffer = stackalloc byte[Query.MaxEncodedSize];
         int length = query.Encode(buffer, after);
         FindResult result = default;

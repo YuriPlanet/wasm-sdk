@@ -40,7 +40,7 @@ public sealed class Mod : RulesModule
 
     public override void OnFrame()
     {
-        if (House.BotStatus(5) != BotStatus.Playing || House.BotFrameOps(5) != 456 ||
+        if (Techno.ActiveWeapon(6) != -1 || Techno.OccupiedReach(6) != 9 || House.BotStatus(5) != BotStatus.Playing || House.BotFrameOps(5) != 456 ||
             Techno.TurretIdleFacing(6) != -1 || Techno.TurretTurnLimit(6) != 100) return;
         Span<byte> query = stackalloc byte[64];
         if (Query.Projectiles().Encode(query) != 64 || query[0] != 9) return;
@@ -62,6 +62,12 @@ public sealed class Mod : RulesModule
     public override void OnDecide(Span<DecideRecord> decisions)
     {
         ref var d = ref decisions[0];
+        if (d.Event.Kind == EventKind.MissionStep)
+        {
+            var step = Decision.NewMissionStep(ref d);
+            if (step.IsValid && step.Mission == MissionStepResult.NoMission) step.Delay = 2;
+            return;
+        }
         if (!Decision.SetPath(ref d, PathKind.Waypoints, 1, 0, 0, []) && d.Handled == 0)
             Decision.SetPathTo(ref d, PathKind.Waypoints, 1, 0, 0, 11, 12, 13);
     }

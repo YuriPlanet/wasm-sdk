@@ -10,6 +10,7 @@
     <VeraMemoryLimitMiB>16</VeraMemoryLimitMiB>
     <VeraMemoryLimitMiB Condition="'$(VeraModuleSource)' == 'mod' or '$(VeraWorld)' == 'bot' or '$(VeraWorld)' == 'copilot'">32</VeraMemoryLimitMiB>
     <VeraMemoryLimitMiB Condition="'$(VeraWorld)' == 'decoder'">64</VeraMemoryLimitMiB>
+    <VeraMemoryLimitMiB Condition="'$(VeraWorld)' == 'net'">128</VeraMemoryLimitMiB>
     <VeraMemoryLimitMiB Condition="'$(VeraModuleSource)' == 'mod' and '$(VeraWorld)' == 'rules'">$([MSBuild]::Add(32, $([MSBuild]::Multiply(8, $(VeraModAiSeats)))))</VeraMemoryLimitMiB>
     <VeraMemoryMiB Condition="'$(VeraMemoryMiB)' == ''">$(VeraMemoryLimitMiB)</VeraMemoryMiB>
     <NetWasmMaximumMemorySizeBytes>$([MSBuild]::Multiply($(VeraMemoryMiB), 1048576))</NetWasmMaximumMemorySizeBytes>
@@ -56,7 +57,7 @@
     </PropertyGroup>
   </Target>
   <Target Name="VeraBuildModule" DependsOnTargets="VeraPrepareTools" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
-    <Error Condition="'$(VeraWorld)' != 'rules' and '$(VeraWorld)' != 'bot' and '$(VeraWorld)' != 'ui' and '$(VeraWorld)' != 'copilot' and '$(VeraWorld)' != 'decoder'" Text="VeraWorld must be rules, ui, bot, copilot or decoder." />
+    <Error Condition="'$(VeraWorld)' != 'rules' and '$(VeraWorld)' != 'bot' and '$(VeraWorld)' != 'ui' and '$(VeraWorld)' != 'copilot' and '$(VeraWorld)' != 'decoder' and '$(VeraWorld)' != 'net'" Text="VeraWorld must be rules, ui, bot, copilot, decoder or net." />
     <Exec Command="dotnet run --file &quot;$(VeraToolsDirectory)/vera.cs&quot; --artifacts-path &quot;$(MSBuildProjectDirectory)/obj/vera-tools&quot; -- finalize &quot;$(NetWasmOutputPath)&quot; &quot;$(NetWasmInteropManifestPath)&quot; &quot;$(VeraRuntimeLayoutPath)&quot; &quot;$(VeraConfig)&quot; &quot;$(VeraWorld)&quot; &quot;$(VeraOutputDirectory)/$(VeraWorld).wasm&quot; &quot;$(VeraWasmOpt)&quot; &quot;$(VeraModuleSource)&quot; &quot;$(VeraModAiSeats)&quot; &quot;$(VeraMemoryMiB)&quot;" />
   </Target>
   <Target Name="VeraCleanModule" AfterTargets="Clean">

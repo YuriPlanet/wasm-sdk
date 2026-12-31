@@ -122,6 +122,8 @@ public ref struct ProjectileStep
 /// <summary>A bounded view valid during the decision callback.</summary>
 public ref struct MissionStepResult
 {
+    /// <summary>Queue no mission. Zero is the Sleep mission.</summary>
+    public const int NoMission = -1;
     public const int ByteSize = 24;
     private Span<byte> data;
     internal MissionStepResult(Span<byte> bytes) { data = bytes; }

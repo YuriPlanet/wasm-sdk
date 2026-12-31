@@ -6,9 +6,32 @@ public sealed unsafe partial class Query
 {
     internal const int MaxClauses = 16;
     internal const int MaxEncodedSize = QueryHeader.ByteSize + MaxClauses * Clause.ByteSize;
-    internal bool CanEncode => clauses.Count <= MaxClauses;
     private QueryHeader header;
     private readonly List<Clause> clauses = new();
+
+    internal bool CanSubmit(bool client)
+    {
+        if (clauses.Count > MaxClauses) return false;
+        if (header.Type == 0 || header.Scope is not (QueryScope.Cells or QueryScope.Objects or QueryScope.SuperWeapons))
+            return true;
+        if (header.Type >> 48 != 1) return false;
+        var kind = Refs.TypeKind(header.Type);
+        if (header.Scope == QueryScope.SuperWeapons) return kind == NameKind.SuperWeapon;
+        if (kind == NameKind.TechnoType) return true;
+        if (kind != NameKind.SuperWeapon || client) return false;
+
+        // Invalid clauses on a superweapon targeting query stop the guest in the host.
+        foreach (var clause in clauses)
+        {
+            if (clause.Subject != (byte)FilterSubject.Subject) return false;
+            var prop = (Prop)clause.Prop;
+            if (header.Scope == QueryScope.Cells
+                ? prop != Prop.SuperTargetAdmits
+                : prop is not (Prop.SuperAffected or Prop.SuperCaptureEligible or Prop.Owner))
+                return false;
+        }
+        return true;
+    }
 
     public Query(QueryScope scope) { header.Scope = scope; }
     public Query(int scope) : this((QueryScope)scope) { }

@@ -20,7 +20,7 @@ public static class Rules
     public static Status Set(string section, string key, string value) => Sim.RulesSet(section, key, value);
 }
 
-public static class Types
+public static partial class Types
 {
     public static long BuildCost(long type) => Sim.Get(type, Prop.BuildCost);
     public static long Make(NameKind kind, int id) => Refs.Type(kind, id);
@@ -29,7 +29,7 @@ public static class Types
     public static NameKind Kind(long reference) => Refs.TypeKind(reference);
 }
 
-public static class Cell
+public static partial class Cell
 {
     /// <summary>一个地图格的宽度，以世界坐标单位（lepton）计。 The width of one map cell in world-coordinate units (leptons).</summary>
     public const int LeptonsPerCell = 256;

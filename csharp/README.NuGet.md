@@ -15,7 +15,11 @@ UI dragging, bot seat details and production queue reads. Use `VeraWorld=copilot
 with `CopilotModule` for host-selected standard player guests and
 `VeraWorld=decoder` with `DecoderModule` for launcher content decoders.
 These specialized targets allow 32 and 64 MiB respectively. Player-installed
-UI modules continue to use `VeraWorld=ui`.
+UI modules continue to use `VeraWorld=ui`. Use `VeraWorld=net` with `NetModule`
+to build an independent LAN transport worker with a 128 MiB default maximum.
+Standard player modules can query production costs, placement, combat and
+superweapon state and receive sale, repair and bomb events. Check `Sim.HasKind`
+and `Sim.LastStatus` because these provisional APIs depend on engine and seat.
 
 See the [C# SDK documentation](https://github.com/YuriPlanet/wasm-sdk/blob/main/csharp/README.md) for examples, build settings, and runtime constraints.
 

@@ -5,6 +5,9 @@ public sealed class Mod : ClientModule
 {
     public override void OnStart()
     {
+        if (Client.ActiveWeapon(77) != 12 || Client.OccupiedReach(77) != 4) return;
+        Client.Find(Query.Objects().SuperAffected(Refs.Type(NameKind.SuperWeapon, 4)), stackalloc long[1]);
+        if (Client.LastStatus != Status.Refused) return;
         Node.SetDraggable(77, true);
         Node.SetArtFit(77, ArtFit.Cut);
     }

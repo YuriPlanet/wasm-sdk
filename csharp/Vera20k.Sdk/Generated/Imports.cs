@@ -182,3 +182,52 @@ public static class DecoderImports
     public static extern void Log(int @ptr, int @len);
 
 }
+
+public static class NetImports
+{
+    [JSImport("udp_bind", "vera:net@1.0")]
+    public static extern int UdpBind(int @family, int @port);
+
+    [JSImport("udp_local_addr", "vera:net@1.0")]
+    public static extern int UdpLocalAddr(int @handle, int @out_ptr, int @out_cap);
+
+    [JSImport("udp_send_to", "vera:net@1.0")]
+    public static extern int UdpSendTo(int @handle, int @addr_ptr, int @addr_len, int @data_ptr, int @data_len);
+
+    [JSImport("udp_recv_from", "vera:net@1.0")]
+    public static extern int UdpRecvFrom(int @handle, int @addr_out, int @addr_cap, int @data_out, int @data_cap);
+
+    [JSImport("udp_close", "vera:net@1.0")]
+    public static extern int UdpClose(int @handle);
+
+    [JSImport("tcp_connect", "vera:net@1.0")]
+    public static extern int TcpConnect(int @host_ptr, int @host_len, int @port, int @use_tls);
+
+    [JSImport("tcp_poll_ready", "vera:net@1.0")]
+    public static extern int TcpPollReady(int @handle);
+
+    [JSImport("tcp_read", "vera:net@1.0")]
+    public static extern int TcpRead(int @handle, int @out_ptr, int @out_cap);
+
+    [JSImport("tcp_write", "vera:net@1.0")]
+    public static extern int TcpWrite(int @handle, int @data_ptr, int @data_len);
+
+    [JSImport("tcp_close", "vera:net@1.0")]
+    public static extern int TcpClose(int @handle);
+
+    [JSImport("game_deliver_datagram", "vera:net@1.0")]
+    public static extern int GameDeliverDatagram(int @peer_v4, int @src_port, int @dst_port, int @data_ptr, int @data_len);
+
+    [JSImport("game_poll_outbound", "vera:net@1.0")]
+    public static extern int GamePollOutbound(int @hdr_out, int @data_out, int @data_cap);
+
+    [JSImport("net_wait", "vera:net@1.0")]
+    public static extern int NetWait(int @timeout_ms);
+
+    [JSImport("net_set_share_address", "vera:net@1.0")]
+    public static extern int NetSetShareAddress(int @ptr, int @len);
+
+    [JSImport("net_report_status", "vera:net@1.0")]
+    public static extern int NetReportStatus(int @code, int @msg_ptr, int @msg_len);
+
+}

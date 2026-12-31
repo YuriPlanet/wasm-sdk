@@ -89,10 +89,11 @@ public static unsafe partial class Decision
     /// <summary>The current mission outcome, including the native outcome before any override.</summary>
     public static MissionStepResult MissionOutcome(ref DecideRecord record)
         => new(Area(ref record, 0, MissionStepResult.ByteSize));
+    /// <summary>Starts a handled step with no target, destination or queued mission.</summary>
     public static MissionStepResult NewMissionStep(ref DecideRecord record)
     {
         var step = new MissionStepResult(Area(ref record, 0, MissionStepResult.ByteSize));
-        if (step.IsValid) { step.Clear(); Set(ref record, 0); }
+        if (step.IsValid) { step.Clear(); step.Mission = MissionStepResult.NoMission; Set(ref record, 0); }
         return step;
     }
 }

@@ -140,6 +140,7 @@ internal sealed class WasmInstance : IDisposable
             {
                 string expected = copilot && import.Name is ("snapshot_capture" or "copilot_intents" or "order_at" or "async_submit" or "async_receipt")
                     ? "vera:copilot@1.0" : world;
+                if (world == "vera:net@1.0" && import.Name == "fd_write") expected = "wasi_snapshot_preview1";
                 Check.Equal(expected, import.ModuleName, "import world");
                 Check.True(import is FunctionImport, $"non-function import {import.Name}");
                 var function = (FunctionImport)import;
@@ -185,6 +186,7 @@ internal static class ExtendedTests
         Ui(Path.Combine(directory, "ui.wasm"));
         Copilot(Path.Combine(directory, "copilot.wasm"));
         Decoder(Path.Combine(directory, "decoder.wasm"));
+        Net(Path.Combine(directory, "net.wasm"));
     }
 
     private static void Rules(string path)
@@ -200,7 +202,7 @@ internal static class ExtendedTests
             {
                 long value = a[1].AsInt32() switch
                 {
-                    243 => 2, 247 => 456, 248 => -1, 249 => 100,
+                    243 => 2, 247 => 456, 248 => -1, 249 => 100, 318 => -1, 319 => 9,
                     _ => throw new InvalidDataException("unexpected property")
                 };
                 h.Put64(a[2].AsInt32(), value);
@@ -261,6 +263,11 @@ internal static class ExtendedTests
         host.Call("on_decide", record, 1);
         Check.Equal(1, host.I32(record + 144)); Check.Equal(56L, host.I64(record + 136));
         Check.Equal(1, host.I32(record + 164)); Check.Equal(13L, host.I64(record + 208));
+        host.Put32(record + 4, 1062);
+        host.Put32(record + 144, 0);
+        host.Call("on_decide", record, 1);
+        Check.Equal(1, host.I32(record + 144));
+        Check.Equal(-1, host.I32(record + 176)); Check.Equal(2, host.I32(record + 180));
         Console.WriteLine("PASS extended rules: properties, 13 orders, triggers, projectile spec, routines, stock actions, path");
     }
 
@@ -272,6 +279,13 @@ internal static class ExtendedTests
         using var host = new WasmInstance(module, "vera:client@1.0", new Dictionary<string, ImportCallback>
         {
             ["client_log"] = (h, a) => { log = h.Text(a[0].AsInt32(), a[1].AsInt32()); return 0; },
+            ["client_find"] = (_, _) => throw new InvalidDataException("invalid UI query reached the host"),
+            ["client_get"] = (h, a) =>
+            {
+                Check.Equal(77L, a[0].AsInt64());
+                h.Put64(a[2].AsInt32(), a[1].AsInt32() switch { 318 => 12, 319 => 4, _ => throw new InvalidDataException() });
+                return 0;
+            },
             ["client_set"] = (_, a) => { Check.Equal(77L, a[0].AsInt64()); writes.Add((a[1].AsInt32(), a[2].AsInt64())); return 0; }
         });
         host.Call("client_init"); host.Call("client_on_start");
@@ -291,7 +305,8 @@ internal static class ExtendedTests
         using var module = new WasmModule(path);
         Check.True(module.Module.Exports.All(e => e.Name != "on_rules"));
         string log = "";
-        int triggers = 0;
+        int triggers = 0, queries = 0;
+        int[] expectedTriggers = [1056, 1057, 1058, 1074];
         static void Order(WasmInstance h, int p, int size)
         {
             Check.Equal(32, size); Check.Equal(26, h.I32(p)); Check.Equal(1, h.I32(p + 4));
@@ -303,19 +318,54 @@ internal static class ExtendedTests
             ["frame"] = (_, _) => 33,
             ["get"] = (h, a) =>
             {
-                Check.Equal(6L, a[0].AsInt64());
-                long value = a[1].AsInt32() switch
+                int prop = a[1].AsInt32();
+                long seat = (1L << 47) | 2;
+                (long subject, long value) = prop switch
                 {
-                    293 => 3, 302 => 4,
-                    _ => throw new InvalidDataException("unexpected factory property")
+                    293 => (6, 3), 302 => (6, 4), 309 => (6, 77),
+                    >= 303 and <= 308 => (seat, 4294967296L + prop - 303),
+                    >= 368 and <= 373 => (seat, 500 + prop - 368),
+                    315 => (seat, 102), 316 => (seat, 103),
+                    384 => (4L << 48, 1), 488 => (seat, 1), 310 => (Cell, 7),
+                    429 => (91, -1), 446 => (91, 0),
+                    _ => throw new InvalidDataException($"unexpected property {prop}")
                 };
+                Check.Equal(subject, a[0].AsInt64());
                 h.Put64(a[2].AsInt32(), value);
+                return prop == 446 ? 3 : 0;
+            },
+            ["find"] = (h, a) =>
+            {
+                int p = a[0].AsInt32();
+                const long superType = (1L << 48) | (7L << 32) | 4;
+                (int scope, long type, long viewpoint, int[] props) = queries++ switch
+                {
+                    0 => (2, (1L << 48) | 7, 91, new[] { 434 }),
+                    1 => (0, 0L, 91, new[] { 415 }),
+                    2 => (2, superType, 0, new[] { 435 }),
+                    3 => (0, superType, 0, new[] { 436, 437, 1 }),
+                    4 => (8, superType, 91, new[] { 398 }),
+                    _ => throw new InvalidDataException("unexpected standard seat query")
+                };
+                Check.Equal(64 + 16 * props.Length, a[1].AsInt32());
+                Check.Equal(scope, h.I32(p));
+                Check.Equal(type, h.I64(p + 24));
+                Check.Equal(viewpoint, h.I64(p + 40));
+                Check.Equal(props.Length, h.I32(p + 56));
+                if (props[0] == 435) { Check.Equal(Cell, h.I64(p + 8)); Check.Equal(1536, h.I32(p + 16)); }
+                for (int i = 0; i < props.Length; i++)
+                {
+                    int clause = p + 64 + 16 * i;
+                    Check.Equal(0, h.I32(clause));
+                    Check.Equal(props[i], h.I32(clause + 4));
+                    Check.Equal(props[i] == 1 ? (1L << 47) | 2 : 1L, h.I64(clause + 8));
+                }
+                h.Bytes(a[4].AsInt32(), 16).Clear();
                 return 0;
             },
             ["trigger_create"] = (h, a) =>
             {
-                triggers++;
-                Check.Equal(1056, h.I32(a[0].AsInt32() + 32));
+                Check.Equal(expectedTriggers[triggers++], h.I32(a[0].AsInt32() + 32));
                 h.Put64(a[2].AsInt32(), 44);
                 return 0;
             },
@@ -353,8 +403,125 @@ internal static class ExtendedTests
             }
         }, copilot: true);
         host.Call("vera_init"); host.Call("on_frame");
-        Check.Equal("copilot ok", log); Check.Equal(1, triggers); host.CheckMemoryLimit(512);
-        Console.WriteLine("PASS copilot: sim + five restricted imports, factories, OrderSucceeded, v1 payloads, orders and receipts");
+        Check.Equal("copilot ok", log); Check.Equal(expectedTriggers.Length, triggers); Check.Equal(5, queries);
+        int p = Delivery(module);
+        host.Bytes(p, 480).Clear();
+        host.Put32(p + 4, 1067); host.Put64(p + 72, 777);
+        host.Put32(p + 124, 1074); host.Put64(p + 152, 4294967300L);
+        int partial = p + 240, single = p + 360;
+        host.Put32(partial + 4, 1057); host.Put64(partial + 72, unchecked((long)0x80000001f0000002UL));
+        host.Put64(partial + 80, 7L | (5L << 16) | (2L << 32));
+        host.Put32(partial + 88, 1); host.Put32(partial + 92, unchecked((int)0x80000003));
+        host.Put32(single + 4, 1057); host.Put64(single + 32, 4294967301L);
+        host.Put64(single + 80, 1L | (1L << 16)); host.Put32(single + 88, 1);
+        host.Call("on_events", p, 4);
+        Check.Equal("events ok", log); host.CheckMemoryLimit(512);
+        Console.WriteLine("PASS copilot: restricted imports, factory and seat reads, query context, events, orders and receipts");
+    }
+
+    private static void Net(string path)
+    {
+        using var module = new WasmModule(path);
+        foreach (string section in new[] { "vera.delivery", "vera.actions", "vera.vars", "vera.notify", "vera.config" })
+            Check.Equal(0, module.Sections(section).Length);
+        Check.Equal(15, module.Module.Imports.Count(i => i.ModuleName == "vera:net@1.0"));
+        Check.Equal(16, module.Module.Imports.Count);
+        var stdout = new StringBuilder();
+        var messages = new List<string>();
+        int polls = 0;
+        var invites = new List<string>();
+        using var host = new WasmInstance(module, "vera:net@1.0", new Dictionary<string, ImportCallback>
+        {
+            ["fd_write"] = (h, a) =>
+            {
+                Check.Equal(1, a[0].AsInt32()); Check.Equal(1, a[2].AsInt32());
+                int vec = a[1].AsInt32(), size = h.I32(vec + 4);
+                Check.True(size is >= 0 and <= 65536);
+                stdout.Append(h.Text(h.I32(vec), size));
+                h.Put32(a[3].AsInt32(), size);
+                return 0;
+            },
+            ["net_report_status"] = (h, a) =>
+            {
+                Check.Equal(0, a[0].AsInt32());
+                messages.Add(h.Text(a[1].AsInt32(), a[2].AsInt32()));
+                return 0;
+            },
+            ["net_set_share_address"] = (h, a) =>
+            {
+                invites.Add(h.Text(a[0].AsInt32(), a[1].AsInt32())); return 0;
+            },
+            ["game_poll_outbound"] = (h, a) =>
+            {
+                if (polls++ != 0) return -11;
+                Check.Equal(2048, a[2].AsInt32());
+                int p = a[0].AsInt32();
+                BinaryPrimitives.WriteInt32BigEndian(h.Bytes(p, 4), 0x0ac80102);
+                h.Put32(p + 4, 1234 | (5678 << 16)); h.Put32(p + 8, unchecked((int)0x81234567));
+                h.Bytes(a[1].AsInt32(), 3)[2] = 255;
+                return 3;
+            },
+            ["game_deliver_datagram"] = (h, a) =>
+            {
+                Check.Equal(0x0ac80102, a[0].AsInt32()); Check.Equal(5678, a[1].AsInt32()); Check.Equal(1234, a[2].AsInt32());
+                Check.Equal(2, a[4].AsInt32()); Check.Equal((byte)42, h.Bytes(a[3].AsInt32(), 2)[1]); return 0;
+            },
+            ["udp_bind"] = (_, a) => a[0].AsInt32() == 4 && a[1].AsInt32() == 1234 ? 7 : -22,
+            ["udp_local_addr"] = (h, a) =>
+            {
+                Check.Equal(7, a[0].AsInt32()); "127.0.0.1:1234"u8.CopyTo(h.Bytes(a[1].AsInt32(), a[2].AsInt32())); return 14;
+            },
+            ["udp_send_to"] = (h, a) =>
+            {
+                Check.Equal(7, a[0].AsInt32()); Check.Equal("127.0.0.1:1234", h.Text(a[1].AsInt32(), a[2].AsInt32()));
+                Check.Equal((byte)255, h.Bytes(a[3].AsInt32(), a[4].AsInt32())[2]); return 3;
+            },
+            ["udp_recv_from"] = (h, a) =>
+            {
+                Check.Equal(7, a[0].AsInt32()); "127.0.0.1:5678\0"u8.CopyTo(h.Bytes(a[1].AsInt32(), a[2].AsInt32()));
+                h.Bytes(a[3].AsInt32(), a[4].AsInt32())[1] = 42; return 2;
+            },
+            ["udp_close"] = (_, a) => a[0].AsInt32() == 7 ? 0 : -22,
+            ["tcp_connect"] = (h, a) =>
+            {
+                Check.Equal("localhost", h.Text(a[0].AsInt32(), a[1].AsInt32()));
+                Check.Equal(1235, a[2].AsInt32()); Check.Equal(0, a[3].AsInt32()); return 8;
+            },
+            ["tcp_poll_ready"] = (_, a) => a[0].AsInt32() == 8 ? 0 : -22,
+            ["tcp_write"] = (h, a) =>
+            {
+                Check.Equal(8, a[0].AsInt32()); Check.Equal((byte)42, h.Bytes(a[1].AsInt32(), a[2].AsInt32())[1]); return 2;
+            },
+            ["tcp_read"] = (_, a) => a[0].AsInt32() == 8 && a[2].AsInt32() == 2048 ? -11 : -22,
+            ["tcp_close"] = (_, a) => a[0].AsInt32() == 8 ? 0 : -22,
+            ["net_wait"] = (_, a) => a[0].AsInt32() == 2 ? 1 : 0
+        });
+        int Invoke(string name, params ValueBox[] args) => (int)host.Instance.GetFunction("vera_net_" + name)!.Invoke(args)!;
+        Check.Equal(0, Invoke("init"));
+        Check.Equal(0, Invoke("host_start", 1234, 1235));
+        Check.Equal("邀请已发布", stdout.ToString().TrimEnd('\r', '\n'));
+        Check.Sequence(new[] { new string('界', 170) + "ab", "本地:1234" }, invites);
+        Check.Equal(-1, Invoke("alloc", 0));
+        Check.Equal(-1, Invoke("alloc", 513));
+        var address = "本地:1234"u8;
+        int ptr = Invoke("alloc", address.Length);
+        Check.True(ptr > 0);
+        Check.Equal(-1, Invoke("alloc", address.Length));
+        address.CopyTo(host.Bytes(ptr, address.Length));
+        Check.Equal(-22, Invoke("connect", ptr + 1, address.Length));
+        Check.Equal(-22, Invoke("connect", ptr, address.Length - 1));
+        host.Call("vera_net_free", ptr, address.Length - 1);
+        Check.Equal(0x0ac80102, Invoke("connect", ptr, address.Length));
+        host.Call("vera_net_free", ptr, address.Length);
+        Check.Equal(-22, Invoke("connect", ptr, address.Length));
+        ptr = Invoke("alloc", 512);
+        Check.True(ptr > 0);
+        host.Call("vera_net_free", ptr, 512);
+        Check.Equal(1, Invoke("poll", 4294967297L)); Check.Equal(2, polls);
+        Check.Equal(0, Invoke("stop"));
+        Check.Sequence(new[] { "初始化", "stop" }, messages);
+        host.CheckMemoryLimit(2048);
+        Console.WriteLine("PASS net: 15 transport imports, WASI stdout, callbacks, UTF-8, mixed-endian datagrams, nonblocking errors and memory");
     }
 
     private static void Decoder(string path)

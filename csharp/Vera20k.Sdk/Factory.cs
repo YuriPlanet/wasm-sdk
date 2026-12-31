@@ -16,17 +16,23 @@ public readonly struct Factory
     private Factory(long building) { holder = building; kind = -1; }
     public static Factory Native(long building) => new(building);
 
-    // ABI has distinct contiguous blocks for the original four fields, the six
-    // new fields per factory kind and the native building queue.
-    private long Read(Prop buildingField, Prop nativeField)
+    private static long Unsupported()
     {
-        if (kind == -2 || (kind == -1 && nativeField == (Prop)(-1)))
+        Sim.Check((int)Status.Unsupported);
+        return 0;
+    }
+
+    // The original fields are interleaved by kind. Later additions each have their own block.
+    private long Read(Prop buildingField, Prop nativeField = (Prop)(-1))
+    {
+        if (kind == -2) return Unsupported();
+        if (kind == -1) return (int)nativeField < 0 ? Unsupported() : Sim.Get(holder, nativeField);
+        int stride = buildingField switch
         {
-            Sim.Check((int)Status.Unsupported);
-            return 0;
-        }
-        if (kind == -1) return Sim.Get(holder, nativeField);
-        int stride = buildingField >= Prop.Factory_Building_Exists ? 6 : 4;
+            Prop.Factory_Building_ProductEntity or Prop.Factory_Building_QueuedCost => 1,
+            >= Prop.Factory_Building_Exists => 6,
+            _ => 4
+        };
         return Sim.Get(holder, buildingField + kind * stride);
     }
 
@@ -35,7 +41,18 @@ public readonly struct Factory
     public long BalanceOwed => Read(Prop.Factory_Building_BalanceOwed, Prop.NativeFactory_BalanceOwed);
     public bool Suspended => Read(Prop.Factory_Building_Suspended, Prop.NativeFactory_Suspended) != 0;
     public bool OnHold => Read(Prop.Factory_Building_OnHold, Prop.NativeFactory_OnHold) != 0;
-    public long Waiting => Read(Prop.Factory_Building_Waiting, (Prop)(-1));
+    public long Waiting => Read(Prop.Factory_Building_Waiting);
+    /// <summary>Serial of the held product, or zero if empty. Check Sim.LastStatus.</summary>
+    public long ProductEntity => Read(Prop.Factory_Building_ProductEntity, Prop.NativeFactory_ProductEntity);
+    /// <summary>Cost of queued entries, excluding the current product.</summary>
+    public long QueuedCost => Read(Prop.Factory_Building_QueuedCost);
+    /// <summary>Running product serial for a shared infantry or vehicle factory.</summary>
+    public long RunningProduct => kind switch
+    {
+        (int)FactoryKind.Infantry => Sim.Get(holder, Prop.Factory_Infantry_RunningProduct),
+        (int)FactoryKind.Vehicle => Sim.Get(holder, Prop.Factory_Vehicle_RunningProduct),
+        _ => Unsupported()
+    };
     public long Type => Read(Prop.Factory_Building_Type, Prop.NativeFactory_Type);
     public long Progress => Read(Prop.Factory_Building_Progress, Prop.NativeFactory_Progress);
     public bool Ready => Read(Prop.Factory_Building_Ready, Prop.NativeFactory_Ready) != 0;

@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="Copilot/Copilot.csproj" />
   <Project Path="Decoder/Decoder.csproj" />
+  <Project Path="Net/Net.csproj" />
   <Project Path="Rules/Rules.csproj" />
   <Project Path="Ui/Ui.csproj" />
 </Solution>

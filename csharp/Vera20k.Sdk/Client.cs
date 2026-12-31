@@ -92,6 +92,10 @@ public static unsafe partial class Client
         return LastStatus == Status.Ok && length >= 0 && length <= output.Length ? Encoding.UTF8.GetString(output[..length]) : "";
     }
 
+    /// <summary>Own object only. Returns the weapon index or -1 when unarmed.</summary>
+    public static int ActiveWeapon(long unit) => (int)Get(unit, Prop.ActiveWeapon);
+    public static long OccupiedReach(long building) => Get(building, Prop.OccupiedReach);
+
     public static long Get(long reference, Prop property)
     {
         long value = 0;
@@ -138,7 +142,7 @@ public static unsafe partial class Client
 
     public static FindResult Find(Query query, Span<long> output, long after = 0)
     {
-        if (!query.CanEncode) { Check((int)Status.Refused); return default; }
+        if (!query.CanSubmit(client: true)) { Check((int)Status.Refused); return default; }
         Span<byte> buffer = stackalloc byte[Query.MaxEncodedSize];
         int length = query.Encode(buffer, after);
         FindResult result = default;

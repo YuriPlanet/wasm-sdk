@@ -19,13 +19,22 @@ the ExtendedApi fixtures separately. They check all 13 added order constructors,
 projectile and routine parameters, trigger rejection, UTF-8 text length, path
 bounds, factory and seat reads, UI dragging, both Copilot observation formats,
 64-bit tickets, and the decoder lifecycle with a synthetic copy operation.
-The Copilot and decoder tests grow memory to 32 and 64 MiB respectively.
+The seat tests check all six factory categories, query viewpoint and type,
+superweapon filter restrictions, hidden reads, partial order receipts and
+delivery of sale and engineer events. The network fixture
+runs all 15 transport imports, WASI stdout and seven exports against a mock transport with no sockets.
+It checks address ownership, invitation validation at the 512-byte UTF-8 limit,
+mixed-endian datagram headers and negative
+results. Copilot, decoder and transport tests grow memory to 32, 64 and 128 MiB.
 
 For a source comparison with an engine checkout, run
 `dotnet run --file csharp/tests/abi.cs --no-cache -- ../vera20k`. The optional
 argument is the engine root. This checks host registration macros against the
 generated imports and finalizer manifest, and compares the property, action,
-event, client event, node, client action and implemented query scope tables.
+event, client event, node, client action, factory, refusal reason, issuer,
+routine, engagement result and implemented query scope tables. It checks event
+names against the Rust dispatch and decision constants and checks the separate
+network linker against its import allowlist.
 It reads Rust source and does not compile or modify the engine.
 
 `wasm.cs -- smoke` executes the actual finalized rules/UI modules against an ABI

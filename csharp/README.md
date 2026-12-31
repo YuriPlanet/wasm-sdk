@@ -249,9 +249,10 @@ Normal Mod builds generate lifecycle exports, reserve the delivery buffer, adapt
 
 ## Engine API coverage
 
-The SDK includes 303 properties through `NativeFactory.Queued` (302) and 31
-commands through `PlanCommit` (30). The engine selects which calls a module may
-use. Check `Sim.HasKind`, `Sim.LastStatus` or `Client.LastStatus` before relying
+The SDK names 489 property IDs through `HouseCiviliansEvacuated` (488) and 31
+command IDs through `PlanCommit` (30). The engine implements 30 commands and
+reserves `EjectBunker` (15). Availability depends on module and seat.
+Check `Sim.HasKind`, `Sim.LastStatus` or `Client.LastStatus` before relying
 on optional features. The [extended fixtures](tests/fixtures/ExtendedApi) show
 the wire formats exercised by the tests.
 
@@ -306,16 +307,61 @@ a sender. Player-installed UI modules still use `VeraWorld=ui`.
 ### Seats, factories and orders
 
 Simulation modules can inspect `House.BotStatus`, `BotSeat`, `BotFile`,
-`BotDigest` and `BotFrameOps` where the host allows it. The 51 properties at
-252–302 and provisional `EventKind.OrderSucceeded` require a host-selected
-standard player seat. Use `Types.BuildCost(type)`, `Techno.VisibleBombAttachment`,
-`Techno.IsPrimaryFactory` and `Query.Objects().CanEnter(unit)` for seat-specific
-reads. The latter selects candidate carriers from the entering unit's viewpoint.
+`BotDigest` and `BotFrameOps` where the host allows it. A host-selected standard
+player seat can read production, combat, map and superweapon observations.
+The new IDs 303–488 are provisional. `Techno.ActiveWeapon` (318) and
+`Techno.OccupiedReach` (319) also work in ordinary simulation modules. Use
+`Client.ActiveWeapon` and `Client.OccupiedReach` for your own objects in UI code.
+IDs 333, 334, 357, 367, 390, 474 and 475 are reserved and return `Unsupported`.
+
+On older engines check `Sim.HasKind(Table.Property, (int)prop)` before using a
+new property in a query. Check `Sim.LastStatus` immediately after reading.
+A zero result can mean that a subject was hidden, absent or unavailable.
+See [the seat helpers](Vera20k.Sdk/StandardReads.cs) for the complete list.
+
+| Subject | Example | Result |
+| --- | --- | --- |
+| Match | `Globals.IsCampaign()` | Solo or cooperative campaign |
+| House | `House.Outcome(house)` | 0 pending, 1 victory, 2 defeat |
+| Type | `Types.CurrentProducer(type)` | Producer object reference or zero |
+| Object | `Techno.IncomingShotHoming(unit)` | -1 absent, 0 unguided, 1 homing |
+| Cell | `Cell.OreStock(cell)` | Visible resource stage plus one |
+| Projectile | `Projectile.ImpactCell(shot)` | Impact cell subject to visibility |
+| Superweapon | `SuperWeapon.OwnSuperEta(weapon)` | -1 unavailable, 0 ready, positive frames left |
+
+Pair queries use an own actor as the viewpoint. Construction queries take a
+building type reference, and superweapon targeting queries take a superweapon
+type reference. Each query has one shared viewpoint and one type. Use a fresh
+query for each pair of inputs.
+
+```csharp
+var targets = Query.Objects().CanFireAtBy(unit);
+var sites = Query.Cells().Near(origin, 6 * Cell.LeptonsPerCell).KnownPlaceable(buildingType);
+var deploy = Query.Cells().DeploySiteAdmits(unit, buildingType);
+var factories = Query.Cells().EligibleFactory(productType);
+var weapons = Query.SuperWeapons().OfType(superWeaponType).OwnChronoEligible(unit);
+var cells = Query.Cells().SuperTargetAdmits(superWeaponType);
+var affected = Query.Objects().SuperAffected(superWeaponType);
+```
+
+These builders do not execute a search until you call a search method such as
+`Page` or `SearchFirst`. A placement preview can still be refused at execution.
+`EligibleFactory` returns factory anchor cells. Pass an instance reference from
+`Query.SuperWeapons()` to `SuperWeapon.OwnSuperEta`. Effective stat multipliers
+are 16.16 fixed-point values, with `Refs.FixedOne` representing 1.0.
+
+With a superweapon type, a cell query accepts only `SuperTargetAdmits`. Object
+queries accept only `SuperAffected`, `SuperCaptureEligible` and `Owner` clauses.
+The SDK refuses incompatible combinations before calling the engine, which
+would otherwise stop the module. These targeting queries require a standard seat.
 
 `new Factory(houseOrBuilding, FactoryKind.Vehicle)` exposes queue fields
 including `Exists`, `Generation`, `BalanceOwed`, `Suspended` and `OnHold`.
 `Waiting` counts demands specific to a building. `Factory.Native(building)`
-reads its own production queue. Check the status after each read, especially
+reads its own production queue. `ProductEntity` returns the held product serial
+on either kind of factory. `QueuedCost` excludes the active product and requires
+a factory category. `RunningProduct` only applies to a house's shared infantry
+or vehicle factory. Check the status after each read, especially
 when the factory may be absent. `House.PerFactoryQueues` and
 `House.UsesPerFactoryQueues` distinguish rules configuration and active policy.
 
@@ -328,12 +374,32 @@ Stock action helpers include `DamageBridgeAt`, `FlashTeam` and
 `SuperWeaponSetRecharge`. The engine requires Ares for `FirestormOn`,
 `FirestormOff`, `SetEvaVoice` and `SetGroup`.
 
+For standard seats, probe events using `Sim.HasKind(Table.EventKind, (int)kind)`
+and register with `Trigger.On(kind).Enqueue(handlerKey).Create()`. The provisional
+events use the existing `EventRecord` layout. Register these globally for your
+seat. The engine does not support binding them to objects or forwarding them to UI.
+
+| Event | What to count |
+| --- | --- |
+| `OrderDispatched` | Use `record.TryGetOrderDispatch(out var receipt)` for the submit frame, ordinal, dispatch state, requested/applied/refused counts and optional product serial. Check effect events for the outcome. |
+| `FactoryProductAbandoned` | A discarded product. Use `ProductionCancelled` for the credited refund. |
+| `Sold`, `SaleRefund` | Two views of one sale. Count the refund in `Value` once. |
+| `RepairToggled` | New and previous switch values in `Value` and `Value2` |
+| `GrinderRefund` | Actual credit in `Value`. `Techno.GrinderRefund` is an estimate. |
+| `SuicideDetonated`, `BombExploded`, `C4Planted`, `C4Exploded`, `EngineerRepaired` | Actor in `Subject`, observable target in `Other` |
+
+For a rules decision, `Decision.NewMissionStep` now initializes `Mission` to
+`MissionStepResult.NoMission` (-1). Set `(int)Mission.Sleep` explicitly if
+you want the previous zero value. Use `Decision.MissionOutcome` to inspect
+or preserve the current result.
+
 ### Specialized module builds
 
 | VeraWorld | Base class | Output | Allowed imports | Maximum |
 | --- | --- | --- | --- | --- |
 | copilot | CopilotModule | copilot.wasm | sim and copilot | 32 MiB |
 | decoder | DecoderModule | decoder.wasm | decoder | 64 MiB |
+| net | NetModule | net.wasm | net and optional WASI `fd_write` | 128 MiB |
 
 Set `<VeraWorld>copilot</VeraWorld>` in a NetWasm project using this SDK.
 This builds a simulation guest for a standard player seat. It uses the bot
@@ -359,6 +425,47 @@ a nonnegative handle or written length on success, a negative error otherwise.
 `Decoder.SessionBlob` returns the full length even after a partial copy.
 `Decoder.Log` refuses lines over 4096 UTF-8 bytes. Content format and decoding
 logic belong to the module. The SDK supplies no keys or cryptographic algorithm.
+
+### Network transport
+
+For a separate LAN transport worker, set `<VeraWorld>net</VeraWorld>` and
+derive your entry point from `NetModule`. Build the project as usual and put
+`build/net.wasm` next to `mod.ini`. The loader accepts files up to 64 MiB.
+The separate 128 MiB limit applies to linear memory. The transport ignores the simulation
+declarations in `vera.json`. Add this section to the mod definition.
+
+```ini
+[NetTransport]
+Module=net.wasm
+Name=My transport
+```
+
+The SDK generates the seven `vera_net_*` exports and owns the address buffer.
+Override `OnInit()`, `OnHostStart(primaryPort, alternatePort)`, `OnConnect(address)`,
+`OnPoll(elapsedMs)` and `OnStop()` as needed. Only `OnPoll` is abstract. Host
+implementations publish a share address with `Net.SetShareAddress`. A successful
+guest connection returns a virtual IPv4 address in `10.200.0.0/16`, for example
+`0x0ac80102` for `10.200.1.2`. The worker may stop without calling `OnStop`.
+
+An invitation must contain 1–512 UTF-8 bytes, with no control characters or
+leading or trailing whitespace. `Net.SetShareAddress` returns `NetError.Invalid`
+for invalid input and leaves any active invitation intact. The engine does
+not treat negative returns from `OnInit`, `OnHostStart` or `OnPoll` as status
+updates. To report a failure, call `Net.ReportStatus` with a negative code.
+Any nonnegative code resets the worker to bootstrapping. Both clear the invite.
+Use `Console.WriteLine` for diagnostics without changing transport status.
+The network worker routes stdout through WASI `fd_write` to its debug log.
+
+Use `Net.PollOutbound` with a reusable `Net.MaxDatagramBytes` buffer (2048 bytes).
+The host dequeues the packet before checking capacity. The SDK decodes the
+big-endian IPv4 address and little-endian ports and flags. Route your received
+payload to `Net.DeliverDatagram`. Negative results are `NetError` codes, including
+`NetError.Again` when a nonblocking operation needs a retry. TCP reads and writes
+can be partial. `Net.TcpConnect` provides plain TCP only. This engine ignores the
+raw TLS flag. The default policy rejects loopback connections.
+
+See [the transport test module](tests/fixtures/ExtendedApi/Net/Mod.cs) for
+example calls using a mock host. Supply your own transport protocol for play.
 
 ### Bridges
 
@@ -539,7 +646,7 @@ MSBuild properties in the project or on `dotnet build` to target a Mod explicitl
 | VeraModAiSeats | 0 | 0–120, only for mod rules; add 8 MiB per mod AI seat |
 | VeraMemoryMiB | Source/world allowance | Optional smaller positive integer maximum, in MiB |
 
-Bot and Copilot builds allow 32 MiB and Decoder builds allow 64 MiB regardless
+Bot and Copilot builds allow 32 MiB, Decoder 64 MiB, and Net 128 MiB regardless
 of VeraModuleSource. Only controller rules can use VeraModAiSeats. UI modules cannot use seat memory. For controller rules,
 the allowance is `32 + 8 * VeraModAiSeats` MiB. The engine grants that extra memory
 only when `[VeraWasm] Controller=yes` and the actual match has those mod AI seats.

@@ -47,7 +47,7 @@ internal static class Program
                     Finalizer.Run(input, interop, layout, config, world, output, await NativeTools.ResolveOptimizer(optimizer), pages);
                     break;
                 case ["finalize", var input, var interop, var layout, var config, var world, var output, var optimizer]:
-                    Finalizer.Run(input, interop, layout, config, world, output, await NativeTools.ResolveOptimizer(optimizer), world == "decoder" ? 1024 : world is "bot" or "copilot" ? 512 : 256);
+                    Finalizer.Run(input, interop, layout, config, world, output, await NativeTools.ResolveOptimizer(optimizer), world == "net" ? 2048 : world == "decoder" ? 1024 : world is "bot" or "copilot" ? 512 : 256);
                     break;
                 case ["setup"]:
                     Console.WriteLine(await NativeTools.ResolveOptimizer(""));
@@ -83,14 +83,20 @@ internal static class MemoryPolicy
 {
     public static int Pages(string world, string source, string seatsText, string memoryText)
     {
-        if (world is not ("rules" or "ui" or "bot" or "copilot" or "decoder")) throw new InvalidDataException("VeraWorld must be rules, ui, bot, copilot or decoder.");
+        if (world is not ("rules" or "ui" or "bot" or "copilot" or "decoder" or "net")) throw new InvalidDataException("VeraWorld must be rules, ui, bot, copilot, decoder or net.");
         if (source is not ("map" or "mod")) throw new InvalidDataException("VeraModuleSource must be map or mod.");
         // Current engine SKIRMISH_MAX_SLOT_COUNT is 120; do not assume an eight-player room.
         if (!int.TryParse(seatsText, NumberStyles.None, CultureInfo.InvariantCulture, out int seats) || seats is < 0 or > 120)
             throw new InvalidDataException("VeraModAiSeats must be an integer from 0 to 120.");
         if (seats != 0 && (source != "mod" || world != "rules"))
             throw new InvalidDataException("VeraModAiSeats applies only to Mod rules modules.");
-        int limit = world == "decoder" ? 64 : world is "bot" or "copilot" ? 32 : source == "mod" ? 32 + seats * 8 : 16;
+        int limit = world switch
+        {
+            "net" => 128,
+            "decoder" => 64,
+            "bot" or "copilot" => 32,
+            _ => source == "mod" ? 32 + seats * 8 : 16
+        };
         if (!int.TryParse(memoryText, NumberStyles.None, CultureInfo.InvariantCulture, out int memory) || memory < 1 || memory > limit)
             throw new InvalidDataException($"VeraMemoryMiB must be an integer from 1 to {limit} for this module.");
         return memory * 16;
@@ -100,6 +106,10 @@ internal static class MemoryPolicy
 
 internal static class ModuleExports
 {
+    public static bool ReturnsInt(string name) =>
+        name is "buffer" or "open" or "decrypt_block" ||
+        name.StartsWith("vera_net_", StringComparison.Ordinal) && name != "vera_net_free";
+
     public static void Write(string world, string moduleType, string output)
     {
         if (!Regex.IsMatch(moduleType, @"\A(?:global::)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\z"))
@@ -117,6 +127,16 @@ internal static class ModuleExports
                 ("on_decide", "OnDecide", "int pointer, int count", "pointer, count"),
                 ("on_message", "OnMessage", "long from, int pointer, int length", "from, pointer, length")
             },
+            "net" =>
+            [
+                ("vera_net_init", "OnInit", "", ""),
+                ("vera_net_host_start", "OnHostStart", "int primaryPort, int alternatePort", "primaryPort, alternatePort"),
+                ("vera_net_alloc", "Alloc", "int length", "length"),
+                ("vera_net_connect", "Connect", "int pointer, int length", "pointer, length"),
+                ("vera_net_free", "Free", "int pointer, int length", "pointer, length"),
+                ("vera_net_poll", "OnPoll", "long elapsedMs", "elapsedMs"),
+                ("vera_net_stop", "OnStop", "", "")
+            ],
             "decoder" =>
             [
                 ("buffer", "Buffer", "int length", "length"),
@@ -131,9 +151,9 @@ internal static class ModuleExports
                 ("client_on_render", "OnRender", "float elapsed, float interpolation", "elapsed, interpolation"),
                 ("client_on_events", "OnEvents", "int pointer, int count", "pointer, count")
             ],
-            _ => throw new InvalidDataException("VeraWorld must be rules, ui, bot, copilot or decoder.")
+            _ => throw new InvalidDataException("VeraWorld must be rules, ui, bot, copilot, decoder or net.")
         };
-        string baseType = world switch { "rules" => "RulesModule", "bot" => "BotModule", "copilot" => "CopilotModule", "decoder" => "DecoderModule", _ => "ClientModule" };
+        string baseType = world switch { "rules" => "RulesModule", "bot" => "BotModule", "copilot" => "CopilotModule", "decoder" => "DecoderModule", "net" => "NetModule", _ => "ClientModule" };
         var text = new StringBuilder("// Generated by Vera20k.Mod.targets.\nnamespace Vera20k.Generated;\ninternal static class ModuleExports\n{\n");
         text.AppendLine($"    private static readonly global::Vera20k.{baseType} module = new {moduleType}();");
         text.AppendLine("    public static void Main() { }");
@@ -141,7 +161,7 @@ internal static class ModuleExports
         {
             if (world is ("bot" or "copilot") && method.Export == "on_rules") continue;
             text.AppendLine($"    [global::System.Runtime.InteropServices.JavaScript.JSExport(\"{method.Export}\")]");
-            string result = world == "decoder" && method.Export != "close" ? "int" : "void";
+            string result = ReturnsInt(method.Export) ? "int" : "void";
             text.AppendLine($"    public static {result} {method.Method}({method.Parameters}) => module.{method.Method}({method.Arguments});");
         }
         text.AppendLine("}");
@@ -321,7 +341,7 @@ internal sealed class ModConfig
 
     public void WriteSections(Stream output, string world, int offset, int capacity)
     {
-        if (world == "decoder") return;
+        if (world is "decoder" or "net") return;
         Section(output, "vera.delivery", writer => { writer.Write((byte)1); writer.Write(offset); writer.Write(capacity); });
         if (world is ("bot" or "copilot") && Vars.Count > 0)
             throw new InvalidDataException("Bot modules cannot declare variables (vera.vars).");
@@ -518,7 +538,12 @@ internal static class Generator
                 RemoveTeamMember=1040 ApplyEffect=1041 RaiseEvent=1042 AttachRoutine=1043 DetachRoutine=1044 SetFacing=1045
                 DetachAnim=1046
                 """),
-            ["EventKind"] = [("OnBehavior", "1037"), ("OnBehaviorExpire", "1038"), ("OrderSucceeded", "1056")],
+            ["EventKind"] = Numbered("""
+                OnBehavior=1037 OnBehaviorExpire=1038 OrderSucceeded=1056
+                OrderDispatched=1057 FactoryProductAbandoned=1058 Sold=1066 SaleRefund=1067 RepairToggled=1068
+                GrinderRefund=1069 SuicideDetonated=1070 BombExploded=1071 C4Planted=1072 C4Exploded=1073
+                EngineerRepaired=1074
+                """),
             ["ClientSource"] = Sequence("Mod", "Map", "Player"),
             ["BotStatus"] = Sequence("None", "Waiting", "Playing", "Stopped"),
             ["ArtFit"] = Sequence("Own", "Stretch", "Cut"),
@@ -558,39 +583,76 @@ internal static class Generator
             if (!emitted.Add(name)) throw new InvalidDataException("Duplicate enum: " + name);
             (string Name, string Value)[] additions = name switch
             {
-                "Prop" => [("ArtFrame", "235"), ("ArtFrames", "236"), ("ArtSpeed", "237"),
-                           ("ArtLoop", "238"), ("OnMap", "239"), ("SeatHouse", "240"),
-                           ("OnBridge", "241"), ("BridgeDeck", "242"),
-                           ("BotStatus", "243"), ("BotSeat", "244"),
-                           ("BotFile", "245"), ("BotDigest", "246"),
-                           ("BotFrameOps", "247"), ("TurretIdleFacing", "248"),
-                           ("TurretTurnLimit", "249"), ("Draggable", "250"),
-                           ("ArtFit", "251"), ("BuildCost", "252"),
-                           ("VisibleBombAttachment", "253"), ("CanEnter", "254"),
-                           ("IsPrimaryFactory", "255"), ("PerFactoryQueues", "256"),
-                           ("UsesPerFactoryQueues", "257"), ("Factory_Building_Exists", "258"),
-                           ("Factory_Building_Generation", "259"), ("Factory_Building_BalanceOwed", "260"),
-                           ("Factory_Building_Suspended", "261"), ("Factory_Building_OnHold", "262"),
-                           ("Factory_Building_Waiting", "263"), ("Factory_Defense_Exists", "264"),
-                           ("Factory_Defense_Generation", "265"), ("Factory_Defense_BalanceOwed", "266"),
-                           ("Factory_Defense_Suspended", "267"), ("Factory_Defense_OnHold", "268"),
-                           ("Factory_Defense_Waiting", "269"), ("Factory_Infantry_Exists", "270"),
-                           ("Factory_Infantry_Generation", "271"), ("Factory_Infantry_BalanceOwed", "272"),
-                           ("Factory_Infantry_Suspended", "273"), ("Factory_Infantry_OnHold", "274"),
-                           ("Factory_Infantry_Waiting", "275"), ("Factory_Vehicle_Exists", "276"),
-                           ("Factory_Vehicle_Generation", "277"), ("Factory_Vehicle_BalanceOwed", "278"),
-                           ("Factory_Vehicle_Suspended", "279"), ("Factory_Vehicle_OnHold", "280"),
-                           ("Factory_Vehicle_Waiting", "281"), ("Factory_Naval_Exists", "282"),
-                           ("Factory_Naval_Generation", "283"), ("Factory_Naval_BalanceOwed", "284"),
-                           ("Factory_Naval_Suspended", "285"), ("Factory_Naval_OnHold", "286"),
-                           ("Factory_Naval_Waiting", "287"), ("Factory_Aircraft_Exists", "288"),
-                           ("Factory_Aircraft_Generation", "289"), ("Factory_Aircraft_BalanceOwed", "290"),
-                           ("Factory_Aircraft_Suspended", "291"), ("Factory_Aircraft_OnHold", "292"),
-                           ("Factory_Aircraft_Waiting", "293"), ("NativeFactory_Exists", "294"),
-                           ("NativeFactory_Generation", "295"), ("NativeFactory_BalanceOwed", "296"),
-                           ("NativeFactory_Suspended", "297"), ("NativeFactory_OnHold", "298"),
-                           ("NativeFactory_Type", "299"), ("NativeFactory_Progress", "300"),
-                           ("NativeFactory_Ready", "301"), ("NativeFactory_Queued", "302")],
+                // 303 onward are provisional. Preserve reserved IDs to match the engine's name table.
+                "Prop" => Numbered("""
+                    ArtFrame=235 ArtFrames=236 ArtSpeed=237 ArtLoop=238 OnMap=239 SeatHouse=240 OnBridge=241
+                    BridgeDeck=242 BotStatus=243 BotSeat=244 BotFile=245 BotDigest=246 BotFrameOps=247
+                    TurretIdleFacing=248 TurretTurnLimit=249 Draggable=250 ArtFit=251 BuildCost=252
+                    VisibleBombAttachment=253 CanEnter=254 IsPrimaryFactory=255 PerFactoryQueues=256
+                    UsesPerFactoryQueues=257 Factory_Building_Exists=258 Factory_Building_Generation=259
+                    Factory_Building_BalanceOwed=260 Factory_Building_Suspended=261 Factory_Building_OnHold=262
+                    Factory_Building_Waiting=263 Factory_Defense_Exists=264 Factory_Defense_Generation=265
+                    Factory_Defense_BalanceOwed=266 Factory_Defense_Suspended=267 Factory_Defense_OnHold=268
+                    Factory_Defense_Waiting=269 Factory_Infantry_Exists=270 Factory_Infantry_Generation=271
+                    Factory_Infantry_BalanceOwed=272 Factory_Infantry_Suspended=273 Factory_Infantry_OnHold=274
+                    Factory_Infantry_Waiting=275 Factory_Vehicle_Exists=276 Factory_Vehicle_Generation=277
+                    Factory_Vehicle_BalanceOwed=278 Factory_Vehicle_Suspended=279 Factory_Vehicle_OnHold=280
+                    Factory_Vehicle_Waiting=281 Factory_Naval_Exists=282 Factory_Naval_Generation=283
+                    Factory_Naval_BalanceOwed=284 Factory_Naval_Suspended=285 Factory_Naval_OnHold=286
+                    Factory_Naval_Waiting=287 Factory_Aircraft_Exists=288 Factory_Aircraft_Generation=289
+                    Factory_Aircraft_BalanceOwed=290 Factory_Aircraft_Suspended=291 Factory_Aircraft_OnHold=292
+                    Factory_Aircraft_Waiting=293 NativeFactory_Exists=294 NativeFactory_Generation=295
+                    NativeFactory_BalanceOwed=296 NativeFactory_Suspended=297 NativeFactory_OnHold=298
+                    NativeFactory_Type=299 NativeFactory_Progress=300 NativeFactory_Ready=301
+                    NativeFactory_Queued=302
+                    Factory_Building_ProductEntity=303 Factory_Defense_ProductEntity=304
+                    Factory_Infantry_ProductEntity=305 Factory_Vehicle_ProductEntity=306
+                    Factory_Naval_ProductEntity=307 Factory_Aircraft_ProductEntity=308
+                    NativeFactory_ProductEntity=309 OreStock=310 PowerBlackout=311 SpentCredits=312 BuildDuration=313
+                    ExtraFactoryDuration=314 Factory_Infantry_RunningProduct=315 Factory_Vehicle_RunningProduct=316
+                    ServiceLinkClear=317 ActiveWeapon=318 OccupiedReach=319 Controller=320 ControlledByOwn=321
+                    ControlImmune=322 FactoryHandoff=323 RepairBay=324 Repairing=325 Warping=326
+                    InvulnerabilityLeft=327 ImpactCell=328 Homing=329 BuildingRepairing=330 GrinderRefund=331
+                    RepairQuoteCost=332 OwnSelected=333 OwnControlGroup=334 TeamScriptMember=335 Earned=336
+                    InPlayfield=337 HasGroundGrid=338 MapWidth=339 MapHeight=340 CanRepackYard=341 RulesDigest=342
+                    RulesComplete=343 PlayfieldWidth=344 PlayfieldHeight=345 AirSortieDock=346 HasParasite=347
+                    TankBunker=348 StrikeKind=349 StrikeRadius=350 OwnSellable=351 ObservedWeaponRange=352
+                    ObservedMindControlRange=353 StrikeNuclearDamage=354 StrikeLightningDamage=355
+                    StrikeDominatorDamage=356 StrikeSaleForecast=357 Spyable=358 LiberationTarget=359
+                    RepairBayAvailable=360 UndeployOrigin=361 VisibleCrate=362 RepairBayVisitAvailable=363
+                    BunkerEntryAvailable=364 OwnGarrisonAvailable=365 VisibleBridgeNeedsRepair=366
+                    EngineeringSite=367 Factory_Building_QueuedCost=368 Factory_Defense_QueuedCost=369
+                    Factory_Infantry_QueuedCost=370 Factory_Vehicle_QueuedCost=371 Factory_Naval_QueuedCost=372
+                    Factory_Aircraft_QueuedCost=373 ControlledByForeign=374 OwnLiberationController=375
+                    VisibleEnemyInvulnerable=376 GrinderEnterAvailable=377 CanReachBy=378 PairCanTakeBuilding=379
+                    CanGarrisonBy=380 ShoreReachBy=381 GrinderAcceptBy=382 CanControlNeutralBy=383 IsCampaign=384
+                    WallAt=385 WallOwnerAt=386 VisiblePassiveStructure=387 CanDisarmOwnBombBy=388 OwnRearmStart=389
+                    EasyCaptureCandidate=390 NavalContactVisible=391 NavalContactSensedAt=392
+                    SpyUniformMatchesVisibleEnemyBy=393 OwnBunkerContact=394 IntelligenceContact=395 OwnSuperEta=396
+                    ChronoSourceCell=397 OwnChronoEligible=398 OwnPrimaryFactory=399 OwnPrimarySelectable=400
+                    OwnPrimarySameGroupBy=401 SuperActorObservable=402 CellVisible=403 GroundWalkable=404
+                    BunkerEntryBy=405 CurrentProducer=406 PendingProductionCommands=407 PendingPrimaryCommands=408
+                    SpyClassEffectMask=409 EngineerTakesInOne=410 ParasiteReachAgainst=411 CanEngageBy=412
+                    C4PlantableBy=413 CanHurtBy=414 CanFireAtBy=415 KnownPlaceable=416 BuildingPerimeterRows=417
+                    ClearForDeploy=418 WallSiteAdmits=419 OccupiableBuildings=420 PlacementAdmits=421
+                    IncomingShotCount=422 IncomingShotMinFrames=423 IncomingShotDamage=424 IncomingShotWarhead=425
+                    IncomingShotImpactCell=426 IncomingShotSource=427 IncomingShotProjectile=428
+                    IncomingShotHoming=429 EligibleFactory=430 WallUpperDamage=431 ForeignYard=432 DeployAdmitsAt=433
+                    DeploySiteAdmits=434 SuperTargetAdmits=435 SuperAffected=436 SuperCaptureEligible=437
+                    RadiationLevel=438 RadiationExposed=439 VisibleGasCloud=440 GasDensity=441 BerserkActive=442
+                    BerserkRemaining=443 TemporalTargeted=444 TemporalWarpRemaining=445 EmpActive=446
+                    EmpRemaining=447 Operational=448 OperationalReason=449 EffectiveArmorMultiplier=450
+                    EffectiveFirepowerMultiplier=451 EffectiveSpeedMultiplier=452 EffectiveROFMultiplier=453
+                    EffectiveWeaponRangeMultiplier=454 AttachEffectActive=455 AttachEffectCount=456
+                    AttachEffectRemaining=457 InvulnerabilityKind=458 ForceShieldActive=459 IronCurtainActive=460
+                    Prone=461 Webbed=462 WebRemaining=463 FearLevel=464 Psycho=465 EngineerTargetFlags=466
+                    ConditionRedBits=467 EngineerCaptureLevelBits=468 EngineerRepairsBuildingBy=469
+                    SuperNukeTarget=470 SuperEmpTarget=471 SuperPreferredTarget=472 SuperPreferredKind=473
+                    SuperDefenseCell=474 SuperDefenseFrame=475 SuperSuspended=476 SuperChargeDrainState=477
+                    SuperOneTime=478 SuperCanLose=479 SuperChargeOwner=480 SuperBuildingChargeCount=481
+                    HouseHasWon=482 HouseHasLost=483 HouseOutcome=484 HouseOutcomeTimerLeft=485 HouseLeftGame=486
+                    HouseToDie=487 HouseCiviliansEvacuated=488
+                    """),
                 "Command" => [("PlanWaypoint", "28"), ("PlanConnect", "29"), ("PlanCommit", "30")],
                 "ClientEvent" => [("ArtEnded", "9"), ("DragStarted", "10"), ("DragMoved", "11"), ("DragEnded", "12")],
                 "Mission" => [("None", "255")],
@@ -609,7 +671,12 @@ internal static class Generator
             }
             if (name == "Domain") tables.Append("[System.Flags]\n");
             tables.Append("public enum ").Append(name).Append("\n{\n");
-            foreach (var entry in entries) tables.Append("    ").Append(entry.Name).Append(" = ").Append(entry.Value).Append(",\n");
+            foreach (var entry in entries)
+            {
+                if (name == "Prop" && entry.Value is "333" or "334" or "357" or "367" or "390" or "474" or "475")
+                    tables.Append("    /// <summary>Reserved by the engine. Reads return Unsupported.</summary>\n");
+                tables.Append("    ").Append(entry.Name).Append(" = ").Append(entry.Value).Append(",\n");
+            }
             tables.Append("}\n\n");
         }
         Emit("Prop", Regex.Matches(Read("props.rs"), @"pub const (\w+): Prop = Prop\((\d+)\);").Select(match => (match.Groups[1].Value, match.Groups[2].Value)));
@@ -670,6 +737,23 @@ internal static class Generator
         imports.Append("}\n\npublic static class DecoderImports\n{\n");
         Import(decoder, "session_blob", "int", ("out", "int"), ("cap", "int"));
         Import(decoder, "log", "void", ("ptr", "int"), ("len", "int"));
+        imports.Append("}\n\npublic static class NetImports\n{\n");
+        const string net = "vera:net@1.0";
+        Import(net, "udp_bind", "int", ("family", "int"), ("port", "int"));
+        Import(net, "udp_local_addr", "int", ("handle", "int"), ("out_ptr", "int"), ("out_cap", "int"));
+        Import(net, "udp_send_to", "int", ("handle", "int"), ("addr_ptr", "int"), ("addr_len", "int"), ("data_ptr", "int"), ("data_len", "int"));
+        Import(net, "udp_recv_from", "int", ("handle", "int"), ("addr_out", "int"), ("addr_cap", "int"), ("data_out", "int"), ("data_cap", "int"));
+        Import(net, "udp_close", "int", ("handle", "int"));
+        Import(net, "tcp_connect", "int", ("host_ptr", "int"), ("host_len", "int"), ("port", "int"), ("use_tls", "int"));
+        Import(net, "tcp_poll_ready", "int", ("handle", "int"));
+        Import(net, "tcp_read", "int", ("handle", "int"), ("out_ptr", "int"), ("out_cap", "int"));
+        Import(net, "tcp_write", "int", ("handle", "int"), ("data_ptr", "int"), ("data_len", "int"));
+        Import(net, "tcp_close", "int", ("handle", "int"));
+        Import(net, "game_deliver_datagram", "int", ("peer_v4", "int"), ("src_port", "int"), ("dst_port", "int"), ("data_ptr", "int"), ("data_len", "int"));
+        Import(net, "game_poll_outbound", "int", ("hdr_out", "int"), ("data_out", "int"), ("data_cap", "int"));
+        Import(net, "net_wait", "int", ("timeout_ms", "int"));
+        Import(net, "net_set_share_address", "int", ("ptr", "int"), ("len", "int"));
+        Import(net, "net_report_status", "int", ("code", "int"), ("msg_ptr", "int"), ("msg_len", "int"));
         imports.Append("}\n");
         WriteIfChanged(Path.Combine(output, "Imports.cs"), imports.ToString().TrimEnd() + "\n");
         WriteIfChanged(Path.Combine(sdk, "tools", "abi.json"), JsonSerializer.Serialize(signatures, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }) + "\n");
@@ -997,8 +1081,9 @@ internal static class Finalizer
 {
     public static void Run(string input, string interopFile, string layoutFile, string configFile, string world, string output, string optimizer, int maxPages)
     {
-        if (world is not ("rules" or "bot" or "ui" or "copilot" or "decoder")) throw new InvalidDataException("World must be rules, ui, bot, copilot or decoder.");
-        var config = ModConfig.Read(configFile);
+        if (world is not ("rules" or "bot" or "ui" or "copilot" or "decoder" or "net")) throw new InvalidDataException("World must be rules, ui, bot, copilot, decoder or net.");
+        // A transport can live beside rules and UI without consuming their declarations.
+        var config = world == "net" ? new ModConfig() : ModConfig.Read(configFile);
         if (world == "decoder" && (config.Vars.Count != 0 || config.Actions.Count != 0 || config.Notify.Count != 0))
             throw new InvalidDataException("Decoder modules cannot declare simulation sections.");
         if (world is ("bot" or "copilot") && config.Vars.Count > 0)
@@ -1010,7 +1095,7 @@ internal static class Finalizer
         var abi = JsonSerializer.Deserialize<Dictionary<string, Abi>>(File.ReadAllText(Path.Combine(Program.FindSdk(), "tools", "abi.json")), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
         using var interop = JsonDocument.Parse(File.ReadAllText(interopFile));
         var declarations = interop.RootElement.GetProperty("imports").EnumerateArray().ToArray();
-        string host = world switch { "ui" => "vera:client@1.0", "decoder" => "vera:decoder@1.0", _ => "vera:sim@1.0" };
+        string host = world switch { "ui" => "vera:client@1.0", "decoder" => "vera:decoder@1.0", "net" => "vera:net@1.0", _ => "vera:sim@1.0" };
         // The standard-player guest alone may combine the sim and copilot imports.
         abi = abi.Where(pair => pair.Value.Module == host || (world == "copilot" && pair.Value.Module == "vera:copilot@1.0"))
             .ToDictionary(pair => pair.Key, pair => pair.Value);
@@ -1018,6 +1103,12 @@ internal static class Finalizer
             ? new Dictionary<string, string[]> { ["vera_init"] = [], ["on_scenario_start"] = [], ["on_rules"] = [], ["on_frame"] = [], ["on_events"] = ["i32", "i32"], ["on_decide"] = ["i32", "i32"], ["on_message"] = ["i64", "i32", "i32"] }
             : new Dictionary<string, string[]> { ["client_init"] = [], ["client_on_start"] = [], ["client_on_render"] = ["f32", "f32"], ["client_on_events"] = ["i32", "i32"] };
         if (world is "bot" or "copilot") lifecycle.Remove("on_rules");
+        if (world == "net") lifecycle = new()
+        {
+            ["vera_net_init"] = [], ["vera_net_host_start"] = ["i32", "i32"],
+            ["vera_net_alloc"] = ["i32"], ["vera_net_connect"] = ["i32", "i32"],
+            ["vera_net_free"] = ["i32", "i32"], ["vera_net_poll"] = ["i64"], ["vera_net_stop"] = []
+        };
         if (world == "decoder") lifecycle = new()
         {
             ["buffer"] = ["i32"], ["open"] = ["i32", "i32"],
@@ -1058,6 +1149,27 @@ internal static class Finalizer
                 rawNames.Add(key, local);
                 return local;
             }
+            string NetStdout(bool streaming)
+            {
+                // net.wasm has no delivery callbacks. Use its reserved area for
+                // one WASI ciovec and the byte count, never for the payload.
+                // net_report_status would invalidate the room's invitation.
+                const string wasi = "wasi_snapshot_preview1";
+                abi.TryAdd(wasi + "/fd_write", new Abi(wasi, ["i32", "i32", "i32", "i32"], "i32"));
+                string write = RawImport(wasi, "fd_write");
+                // The worker permits 64 KiB per ciovec and logs the first 4 KiB.
+                string prepare = $"""
+                    (i32.store (i32.const {offset}) (local.get 1))
+                    (i32.store (i32.const {offset + 4})
+                      (select (local.get 2) (i32.const 65536) (i32.lt_u (local.get 2) (i32.const 65536))))
+                    """;
+                string call = $"(call {write} (i32.const 1) (i32.const {offset}) (i32.const 1) (i32.const {offset + 8}))";
+                // Stream results pack the byte count above the low four status bits.
+                // NetWasm retries partial writes. Status 1 closes a failed stream.
+                if (streaming)
+                    return prepare + $" (if (result i32) {call} (then (i32.const 1)) (else (i32.shl (i32.load (i32.const {offset + 8})) (i32.const 4))))";
+                return prepare + $" (i32.store8 (local.get 3) (i32.ne {call} (i32.const 0)))";
+            }
             foreach (var form in forms)
             {
                 var parts = Wat.Parts(form);
@@ -1097,6 +1209,20 @@ internal static class Finalizer
                 {
                     switch (module + "/" + nameOfImport)
                     {
+                        // NetWasm 0.18 stdout writes complete synchronously on the
+                        // transport worker. The stream and future handles are local.
+                        case "wasi:cli/stdout@0.3.2/[stream-new-0]write-via-stream" when world == "net":
+                            RequireSignature(function.Parameters, function.Result, [], "i64");
+                            body = "(i64.const 4294967297)"; break;
+                        case "cm32p2|wasi:cli/stdout@0.3/write-via-stream" when world == "net":
+                            RequireSignature(function.Parameters, function.Result, ["i32"], "i32");
+                            body = "(i32.const 1)"; break;
+                        case "wasi:cli/stdout@0.3.2/[async-lower][stream-write-0]write-via-stream" when world == "net":
+                            RequireSignature(function.Parameters, function.Result, ["i32", "i32", "i32"], "i32");
+                            body = NetStdout(streaming: true); break;
+                        case "$root/[thread-yield]" when world == "net":
+                            RequireSignature(function.Parameters, function.Result, [], "i32");
+                            body = "(i32.const 0)"; break;
                         case "cm32p2|wasi:cli/environment@0.3/get-environment":
                             RequireSignature(function.Parameters, function.Result, ["i32"], "none");
                             body = "(i64.store (local.get 0) (i64.const 0))"; break;
@@ -1106,6 +1232,7 @@ internal static class Finalizer
                             body = "(i32.const 1)"; break;
                         case "cm32p2|wasi:io/streams@0.2/[method]output-stream.blocking-write-and-flush":
                             RequireSignature(function.Parameters, function.Result, ["i32", "i32", "i32", "i32"], "none");
+                            if (world == "net") { body = NetStdout(streaming: false); break; }
                             body = "(call " + RawImport(host, world != "ui" ? "log" : "client_log") + " (local.get 1) (local.get 2)) (i32.store8 (local.get 3) (i32.const 0))"; break;
                         case "cm32p2|wasi:io/error@0.2/error_drop":
                         case "cm32p2|wasi:io/streams@0.2/output-stream_drop":
@@ -1179,6 +1306,9 @@ internal static class Finalizer
                 {
                     using (var source = File.OpenRead(validated)) source.CopyTo(stream);
                     config.WriteSections(stream, world, offset, capacity);
+                    // The LAN loader limits the file separately from Wasm linear memory.
+                    if (world == "net" && stream.Length > 64L * 1024 * 1024)
+                        throw new InvalidDataException("net.wasm exceeds the 64 MiB transport file limit.");
                 }
                 File.Move(staging, destination, true);
             }
@@ -1206,7 +1336,7 @@ internal static class Finalizer
             var value = Wat.Parts(Wat.Parts(exported)[2]);
             if (value[0] != "func" || !functions.TryGetValue(value[1], out var function)) throw new InvalidDataException("Invalid lifecycle export: " + name);
             var signature = Wat.Signature(function);
-            RequireSignature(signature.Parameters, signature.Result, expected, name is "buffer" or "open" or "decrypt_block" ? "i32" : "none");
+            RequireSignature(signature.Parameters, signature.Result, expected, ModuleExports.ReturnsInt(name) ? "i32" : "none");
         }
     }
 

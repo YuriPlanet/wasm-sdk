@@ -16,10 +16,13 @@ try
         ["rules", "map", "0", "16"], ["ui", "map", "0", "16"],
         ["rules", "mod", "0", "32"], ["ui", "mod", "0", "32"],
         ["copilot", "map", "0", "32"], ["decoder", "map", "0", "64"],
+        ["net", "mod", "0", "128"],
         ["bot", "map", "0", "32"], ["rules", "mod", "1", "40"],
         ["rules", "mod", "120", "992"], ["rules", "mod", "1", "16"]
     ];
     (string[] Values, string Diagnostic)[] refused = [
+        (["net", "mod", "0", "129"], "VeraMemoryMiB must be an integer from 1 to 128"),
+        (["net", "mod", "1", "32"], "VeraModAiSeats applies only to Mod rules modules."),
         (["copilot", "map", "0", "33"], "VeraMemoryMiB must be an integer from 1 to 32"),
         (["decoder", "map", "0", "65"], "VeraMemoryMiB must be an integer from 1 to 64"),
         (["rules", "map", "0", "17"], "VeraMemoryMiB must be an integer from 1 to 16"),
@@ -32,7 +35,7 @@ try
         (["rules", "mod", "121", "32"], "VeraModAiSeats must be an integer from 0 to 120."),
         (["rules", "mod", "-1", "32"], "VeraModAiSeats must be an integer from 0 to 120."),
         (["rules", "other", "0", "16"], "VeraModuleSource must be map or mod."),
-        (["other", "mod", "0", "16"], "VeraWorld must be rules, ui, bot, copilot or decoder."),
+        (["other", "mod", "0", "16"], "VeraWorld must be rules, ui, bot, copilot, decoder or net."),
         (["rules", "mod", "0", "0"], "VeraMemoryMiB must be an integer from 1 to 32"),
         (["rules", "mod", "0", "1.5"], "VeraMemoryMiB must be an integer from 1 to 32")
     ];
