@@ -10,7 +10,7 @@ public sealed class Mod : RulesModule
         if (data.Length != 1 || data[0] != 7)
             return;
 
-        Sim.AddMoney(sender, 1);
+        Actions.AddMoney(sender, 1);
         pong.Send(sender, data);
         Sim.Log("UI-PING message");
     }

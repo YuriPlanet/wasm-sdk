@@ -53,7 +53,7 @@ public sealed class Mod : RulesModule
     public override void OnFrame()
     {
         if (Sim.Frame() % 15 == 0)
-            Sim.AddMoney(Refs.House(0), 100);
+            Actions.AddMoney(Refs.House(0), 100);
     }
 }
 ```
@@ -112,13 +112,24 @@ Both projects use the solution's `vera.json`. The build writes actions, variable
 
 Variable scopes are `global`, `house` and `object`. Visibility is `private`, `allies`, `insight` or `public`. Initial values accept signed 64-bit JSON numbers or decimal strings. Declaration names use ASCII and follow the engine's case-insensitive lookup rules.
 
-Access a declared variable with `new Variable("FrameCount")`. Use `Variable.Local(5)` or `Variable.Global(5)` for stock INI variables. `Set(value, scope)` takes the value first. The scope defaults to zero for global variables and accepts a house or object reference for scoped variables. A read or write of an unresolved variable name reports `Status.NotFound`; a read also returns zero.
+Match the variable type to the scope in `vera.json`. For scoped writes, pass the house or object before the value.
+
+| Scope | Declaration | Write |
+| --- | --- | --- |
+| Global | `var frames = new GlobalVar("FrameCount");` | `frames.Set(value)` |
+| House | `var score = new HouseVar("Score");` | `score.Set(house, value)` |
+| Object | `var hits = new ObjectVar("Hits");` | `hits.Set(target, value)` |
+
+Use `Var.Local(5)` or `Var.Global(5)` for stock INI variables. Both use `Set(value)`.
+Code that accepts a `Var` can call `Write(scope, value)` with zero for global scope.
+Reading or writing an unresolved name reports `Status.NotFound`, and the read returns zero.
 
 A `new Notification("Pong")` resolves the declared name and sends payloads with `Send(house, bytes)`. The UI can match an incoming notification with `new NotifyName("Pong").Is(record)`. See the [UI ping example](../examples/csharp/ui-ping).
 
 ## API
 
-- `Sim` exposes simulation reads, property writes, actions, queries, variables, rules INI access, triggers, orders and notifications.
+- `Sim` exposes simulation reads, property writes, raw actions, queries, variables, rules INI access, triggers, orders and notifications.
+- `Actions` runs typed simulation actions. Pass a `TriggerAction` to `Trigger.Immediate` to run an action when the trigger fires.
 - `Client` exposes local reads, visible rules INI values, UI nodes and properties, camera actions, orders, messages, status templates and local storage.
 - `Refs` constructs house, type, cell and waypoint references, and provides global and client references. References use `long`.
 - `Query` builds object, house, cell, type, modifier, projectile and superweapon queries. Use `Page` with a reusable result array and `Where` or `WhereVariable` for filters, or `SearchFirst` to retain a query and cursor across callbacks. The SDK serializes query descriptors internally.
@@ -126,7 +137,37 @@ A `new Notification("Pong")` resolves the declared name and sends payloads with 
 - `Dispatch` registers event and decision handlers. `Decision` writes scalar answers and exposes typed views such as a projectile plan entry, mission outcome or movement step.
 - `ActionParams`, `EventRecord`, `DecideRecord` and `ClientEventRecord` follow the engine's packed ABI layouts.
 
-Host calls return `Status` or expose their status through `Sim.LastStatus` / `Client.LastStatus`. Name lookup failure returns `-1`. Read methods that return a scalar default require checking the status to distinguish a missing value.
+Host calls return `Status` or expose their status through `Sim.LastStatus` / `Client.LastStatus`. Both `Sim.Lookup` and `Client.Lookup` return `-1` on failure. Read methods that return a scalar default require checking the status to distinguish a missing value.
+
+### Simulation and trigger actions
+
+Pass the target first, then the amount. Both damage helpers take a warhead reference from `Rules.Warhead(name)` or `Refs.Type(NameKind.Warhead, id)`.
+Check for `Refs.None` when resolving a warhead by name. Passing a failed lookup to either damage helper selects ID zero, which can be a valid warhead.
+
+| Run now | Run when the trigger fires |
+| --- | --- |
+| `Actions.Damage(unit, amount, warhead)` | `TriggerAction.DealDamage(Target.Subject, amount, warhead)` |
+| `Actions.Heal(unit, amount)` | `TriggerAction.Heal(Target.Subject, amount)` |
+| `Actions.AddMoney(house, amount)` | `TriggerAction.AddMoneyTo(house, amount)` |
+
+`Actions.Damage` accepts an optional fourth argument for the source. Pass `Refs.None` as the house in `AddMoneyTo` to use the event's house.
+
+### Migrating deprecated APIs
+
+The following APIs still accept their original arguments and now produce compiler warning `CS0618`. They will be removed in a future release.
+
+| Deprecated call | Replacement |
+| --- | --- |
+| `Sim.AddMoney(house, amount)` | `Actions.AddMoney(house, amount)` |
+| `Sim.Heal(target, amount)` | `Actions.Heal(target, amount)` |
+| `Sim.Damage(target, id, amount)` | `Actions.Damage(target, amount, Refs.Type(NameKind.Warhead, id))` |
+| `TriggerAction.Damage(target, warhead, amount)` | `TriggerAction.DealDamage(target, amount, warhead)` |
+| `TriggerAction.AddMoney(amount, house)` | `TriggerAction.AddMoneyTo(house, amount)` |
+| `TriggerAction.AddMoney(amount)` | `TriggerAction.AddMoneyTo(Refs.None, amount)` |
+| `Order.Attack(target, units)` | `Order.AttackCopy(units, target)` |
+| `new Variable(name)` | Choose `GlobalVar`, `HouseVar` or `ObjectVar` by scope. Change scoped writes from `Set(value, scope)` to `Set(scope, value)`. |
+| `Variable.Local(n)`, `Variable.Global(n)` | `Var.Local(n)`, `Var.Global(n)` |
+| `new Variable(stockId)` | `new GlobalVar("", stockId)` for a stock variable |
 
 ### Reading rules from UI
 
@@ -364,6 +405,13 @@ a factory category. `RunningProduct` only applies to a house's shared infantry
 or vehicle factory. Check the status after each read, especially
 when the factory may be absent. `House.PerFactoryQueues` and
 `House.UsesPerFactoryQueues` distinguish rules configuration and active policy.
+
+`Order.Attack(units, target)` borrows the unit list until the order is encoded.
+Use `Order.AttackCopy(units, target)` to reuse the buffer immediately or to pass
+an inline list such as `Order.AttackCopy([unit1, unit2], target)`.
+The deprecated `Order.Attack(target, units)` still copies. In C# 14, passing a
+`long[]` with both arguments named also selects this copying overload.
+Use `Order.Attack(units: ids.AsMemory(), target: target)` to borrow explicitly.
 
 Order constructors include `Harvest`, `Enter`, `CaptureBuilding`, `PlantC4`,
 `ForceAttackCell`, `Scatter`, `ToggleRepair`, `TogglePrimaryFactory`,

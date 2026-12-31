@@ -38,7 +38,7 @@ public sealed unsafe partial class Trigger
 }
 
 /// <summary>An action definition whose text is retained until trigger creation.</summary>
-public sealed class TriggerAction
+public sealed partial class TriggerAction
 {
     internal ActionKind Kind;
     internal Target Target;
@@ -54,9 +54,12 @@ public sealed class TriggerAction
     public TriggerAction Cell(long value) { Parameters.Cell = value; return this; }
     public TriggerAction House(long value) { Parameters.House = value; return this; }
     public TriggerAction Other(long value) { Parameters.Other = value; return this; }
-    public static TriggerAction AddMoney(int amount, long house = 0) => Raw(ActionKind.AddMoney, Target.House).Value(amount).House(house);
+    /// <summary>Credits the specified house. Pass <see cref="Refs.None"/> to use the event's house.</summary>
+    public static TriggerAction AddMoneyTo(long house, int amount) => Raw(ActionKind.AddMoney, Target.House).Value(amount).House(house);
     public static TriggerAction Heal(Target target, int amount) => Raw(ActionKind.Heal, target).Value(amount);
-    public static TriggerAction Damage(Target target, long warhead, int amount) => Raw(ActionKind.Damage, target).Id(Types.Id(warhead)).Value(amount);
+    /// <summary>Uses the same amount and warhead reference order as <see cref="Actions.Damage"/>.</summary>
+    public static TriggerAction DealDamage(Target target, int amount, long warhead)
+        => new() { Kind = ActionKind.Damage, Target = target, Parameters = Actions.DamageParameters(amount, warhead) };
     public static TriggerAction SetProperty(Target target, Prop property, long value) => Raw(ActionKind.SetProperty, target).Id((int)property).Value(value);
     public static TriggerAction SetVar(Target target, Var variable, long value) => Raw(ActionKind.SetVar, target).Id(variable.Id).Value(value);
     public static TriggerAction RaiseEvent(Target target, int id, long value, long value2) => Raw(ActionKind.RaiseEvent, target).Id(id).Value(value).Value2(value2);

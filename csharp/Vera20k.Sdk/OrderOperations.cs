@@ -8,7 +8,10 @@ public sealed unsafe partial class Order
     public const int MaxUnits = 1024;
     public static Order MoveTo(ReadOnlyMemory<long> units, long cell) => new(Command.Move, cell, 0, units);
     public static Order MoveToObject(ReadOnlyMemory<long> units, long target) => new(Command.MoveToObject, target, 0, units);
+    /// <summary>Borrows the unit list. Changes to the underlying array before encoding affect the order.</summary>
     public static Order Attack(ReadOnlyMemory<long> units, long target) => new(Command.Attack, target, 0, units);
+    /// <summary>Copies the unit list so the caller can reuse its buffer immediately.</summary>
+    public static Order AttackCopy(ReadOnlySpan<long> units, long target) => new(Command.Attack, target, 0, units);
     public static Order AttackMove(ReadOnlyMemory<long> units, long cell) => new(Command.AttackMove, cell, 0, units);
     public static Order Guard(ReadOnlyMemory<long> units, long target) => new(Command.Guard, target, 0, units);
     public static Order DeployMcv(ReadOnlyMemory<long> units) => new(Command.DeployMcv, 0, 0, units);

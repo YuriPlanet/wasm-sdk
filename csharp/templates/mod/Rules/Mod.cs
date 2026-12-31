@@ -3,7 +3,7 @@ using Vera20k;
 
 public sealed class Mod : RulesModule
 {
-    private readonly Variable frames = new(ModNames.FrameCount);
+    private readonly GlobalVar frames = new(ModNames.FrameCount);
 
     public override void OnInit()
     {

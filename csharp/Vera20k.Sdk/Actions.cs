@@ -37,8 +37,11 @@ public static partial class Actions
         => Run(ActionKind.Remove, target);
     public static Status Kill(long target, long source)
         => Run(ActionKind.Kill, target, new ActionParams { Other = source });
+    /// <summary>Applies damage using a warhead reference from <see cref="Rules.Warhead"/> or <see cref="Refs.Type"/>.</summary>
     public static Status Damage(long target, int amount, long warhead, long source = Refs.None)
-        => Run(ActionKind.Damage, target, new ActionParams { Id = Types.Id(warhead), Value = amount, Other = source });
+        => Run(ActionKind.Damage, target, DamageParameters(amount, warhead, source));
+    internal static ActionParams DamageParameters(int amount, long warhead, long source = Refs.None)
+        => new() { Id = Types.Id(warhead), Value = amount, Other = source };
     public static Status Heal(long target, int amount)
         => Run(ActionKind.Heal, target, new ActionParams { Value = amount });
     public static Status Convert(long target, long kind, int frames = 0)

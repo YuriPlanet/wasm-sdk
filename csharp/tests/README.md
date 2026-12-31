@@ -16,6 +16,8 @@ dotnet run --file csharp/tests/wasm.cs --no-cache -- smoke
 
 Run `dotnet run --file csharp/tests/wasm.cs --no-cache -- extended` to exercise
 the ExtendedApi fixtures separately. They check all 13 added order constructors,
+borrowed and copied attack buffers, argument order for current and legacy
+damage, trigger and variable helpers,
 projectile and routine parameters, trigger rejection, UTF-8 text length, path
 bounds, factory and seat reads, UI dragging, both Copilot observation formats,
 64-bit tickets, and the decoder lifecycle with a synthetic copy operation.

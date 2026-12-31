@@ -2,20 +2,20 @@ namespace Vera20k;
 
 public class Var
 {
+    internal const int GlobalOffset = 100;
     private int resolved;
     public string Name { get; }
     public Var(int id, string name = "") { resolved = id; Name = name; }
     public static GlobalVar Local(int number) => new("", number);
-    public static GlobalVar Global(int number) => new("", 100 + number);
-    public int Id
+    public static GlobalVar Global(int number) => new("", GlobalOffset + number);
+    public int Id => Resolve(ref resolved, Name);
+    internal static int Resolve(ref int id, string name)
     {
-        get
-        {
-            if (resolved < 0 && Name.Length != 0) resolved = Sim.Lookup(NameKind.Variable, Name);
-            return resolved;
-        }
+        if (id < 0 && name.Length != 0) id = Sim.Lookup(NameKind.Variable, name);
+        return id;
     }
     public long Read(long scope) => Sim.VarGet(scope, Id);
+    /// <summary>Pass zero for a global variable or the house or object reference for a scoped variable.</summary>
     public Status Write(long scope, long value) => Sim.VarSet(scope, Id, value);
 }
 

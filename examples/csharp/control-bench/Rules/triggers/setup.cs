@@ -153,7 +153,7 @@ internal static class SetupModule
             var ping = EventId(PING);
             var pong = EventId(PONG);
             if (ping >= 0 && pong >= 0) {
-                Keep(0, Trigger.OnModuleEvent(ping).Bind(dummy).Immediate(TriggerAction.Heal(Target.Subject, 30)).Immediate(TriggerAction.AddMoney(7, p)).Immediate(TriggerAction.RaiseEvent(Target.Subject, pong, 5, 0)).Enqueue(Dispatch.OnEvent(OnPing)).Create());
+                Keep(0, Trigger.OnModuleEvent(ping).Bind(dummy).Immediate(TriggerAction.Heal(Target.Subject, 30)).Immediate(TriggerAction.AddMoneyTo(p, 7)).Immediate(TriggerAction.RaiseEvent(Target.Subject, pong, 5, 0)).Enqueue(Dispatch.OnEvent(OnPing)).Create());
                 Keep(0, Trigger.OnModuleEvent(pong).Bind(dummy).Enqueue(Dispatch.OnEvent(OnPong)).Create());
             }
         }

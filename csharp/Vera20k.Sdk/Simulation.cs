@@ -45,24 +45,6 @@ public static unsafe partial class Sim
         }
     }
 
-    public static Status AddMoney(long house, int amount)
-    {
-        Action(ActionKind.AddMoney, house, new ActionParams { Value = amount });
-        return LastStatus;
-    }
-
-    public static Status Heal(long target, int amount)
-    {
-        Action(ActionKind.Heal, target, new ActionParams { Value = amount });
-        return LastStatus;
-    }
-
-    public static Status Damage(long target, int warhead, int amount)
-    {
-        Action(ActionKind.Damage, target, new ActionParams { Id = warhead, Value = amount });
-        return LastStatus;
-    }
-
     public static string RulesGet(string section, string key)
     {
         int sectionByteCount = Encoding.UTF8.GetByteCount(section);
@@ -127,18 +109,4 @@ public static unsafe partial class Sim
         if (length == 0) return Check((int)Status.Refused);
         fixed (byte* pointer = bytes) return Check(SimImports.Order(house, (int)pointer, length));
     }
-}
-
-/// <summary>A declared or stock variable. Scope is zero, a house reference, or an object reference.</summary>
-public sealed class Variable
-{
-    public readonly string Name;
-    private int id;
-    public Variable(string name) { Name = name; id = -1; }
-    public Variable(int stockId) { Name = ""; id = stockId; }
-    public static Variable Local(int number) => new(number);
-    public static Variable Global(int number) => new(100 + number);
-    public int Id { get { if (id < 0 && Name.Length > 0) id = Sim.Lookup(NameKind.Variable, Name); return id; } }
-    public long Get(long scope = 0) => Sim.VarGet(scope, Id);
-    public Status Set(long value, long scope = 0) => Sim.VarSet(scope, Id, value);
 }

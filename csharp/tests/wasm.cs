@@ -194,6 +194,11 @@ internal static class ExtendedTests
         using var module = new WasmModule(path);
         var actions = new List<int>();
         var orders = new List<int>();
+        var attacks = new List<(long Target, long Unit)>();
+        var damage = new List<(long Target, int Warhead, long Amount, long Source)>();
+        var writes = new List<(long Scope, int Id, long Value)>();
+        const long house = (1L << 47) | 2;
+        int triggers = 0;
         string log = "";
         using var host = new WasmInstance(module, "vera:sim@1.0", new Dictionary<string, ImportCallback>
         {
@@ -208,20 +213,58 @@ internal static class ExtendedTests
                 h.Put64(a[2].AsInt32(), value);
                 return 0;
             },
+            ["lookup"] = (h, a) =>
+            {
+                Check.Equal(15, a[0].AsInt32());
+                Check.Equal("Score", h.Text(a[1].AsInt32(), a[2].AsInt32()));
+                h.Put32(a[3].AsInt32(), 1001);
+                return 0;
+            },
+            ["var_set"] = (_, a) =>
+            {
+                writes.Add((a[0].AsInt64(), a[1].AsInt32(), a[2].AsInt64()));
+                return 0;
+            },
             ["order"] = (h, a) =>
             {
                 int p = a[1].AsInt32(), command = h.I32(p);
                 orders.Add(command);
-                Check.Equal((1L << 47) | 2, a[0].AsInt64());
+                Check.Equal(house, a[0].AsInt64());
                 bool houseOrder = command is 10 or 22;
                 Check.Equal(houseOrder ? 24 : 32, a[2].AsInt32());
                 Check.Equal(houseOrder ? 0 : 1, h.I32(p + 4));
+                Check.Equal(command == 10 ? (1L << 48) | 42 : 0L, h.I64(p + 16));
+                if (command == 3)
+                {
+                    attacks.Add((h.I64(p + 8), h.I64(p + 24)));
+                    return 0;
+                }
                 if (!houseOrder) Check.Equal(55L, h.I64(p + 24));
                 Check.Equal(command switch { 17 or 18 or 25 => 88L, 21 or 22 or 26 => Cell, _ => 0L }, h.I64(p + 8));
-                Check.Equal(command == 10 ? (1L << 48) | 42 : 0L, h.I64(p + 16));
                 return 0;
             },
-            ["trigger_create"] = (_, _) => throw new InvalidDataException("invalid trigger reached host"),
+            ["trigger_create"] = (h, a) =>
+            {
+                int p = a[0].AsInt32();
+                Check.Equal(1, ++triggers);
+                Check.Equal(64 + 5 * 80, a[1].AsInt32(), "unexpected trigger size");
+                Check.Equal(1, h.I32(p + 24)); Check.Equal(5, h.I32(p + 28));
+                Check.Equal(1023, h.I32(p + 32)); Check.Equal(15, h.I32(p + 40));
+                void CheckAction(int index, int kind, int target, int id, long value, long recipient = 0)
+                {
+                    int action = p + 64 + index * 80;
+                    Check.Equal(kind, h.I32(action)); Check.Equal(target, h.I32(action + 4));
+                    Check.Equal(id, h.I32(action + 8)); Check.Equal(value, h.I64(action + 24));
+                    Check.Equal(recipient, h.I64(action + 48));
+                }
+                CheckAction(0, 1006, 1, 7, 90);
+                CheckAction(1, 1006, 0, 7, 91);
+                CheckAction(2, 1015, 4, 0, 23, house);
+                CheckAction(3, 1015, 4, 0, 24, house);
+                CheckAction(4, 1015, 4, 0, 25);
+                h.Put64(a[2].AsInt32(), 44);
+                return 0;
+            },
             ["trigger_remove"] = (_, _) => throw new InvalidDataException("unexpected removal"),
             ["trigger_bind"] = (_, _) => throw new InvalidDataException("unexpected binding"),
             ["action"] = (h, a) =>
@@ -258,8 +301,11 @@ internal static class ExtendedTests
                     case 134: // SuperWeaponReset
                         Check.Equal((1L << 47) | 2, target); Check.Equal(4, h.I32(p)); break;
                     case 1006: // Damage
-                        Check.Equal(55L, target); Check.Equal(7, h.I32(p));
-                        Check.Equal(90L, h.I64(p + 16)); Check.Equal(88L, h.I64(p + 48)); break;
+                        damage.Add((target, h.I32(p), h.I64(p + 16), h.I64(p + 48))); break;
+                    case 1007: // Heal
+                        Check.Equal(57L, target); Check.Equal(23L, h.I64(p + 16)); break;
+                    case 1015: // AddMoney
+                        Check.Equal(house, target); Check.Equal(24L, h.I64(p + 16)); break;
                     case 1008: // CreateObject
                         Check.Equal(Cell, target); Check.Equal(42, h.I32(p)); Check.Equal(255, h.I32(p + 4));
                         Check.Equal((1L << 47) | 2, h.I64(p + 40));
@@ -271,8 +317,12 @@ internal static class ExtendedTests
         });
         host.Call("vera_init"); host.Call("on_frame");
         Check.Equal("rules ok", log);
-        Check.Sequence(new[] { 7, 10, 14, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26 }, orders);
-        Check.Sequence(new[] { 1043, 1044, 1027, 1028, 1029, 132, 140, 149, 95, 11, 27, 134, 1006, 1008 }, actions);
+        Check.Sequence(new[] { 7, 10, 14, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 3, 3, 3, 3, 3, 3 }, orders);
+        Check.Sequence(new[] { (81L, 56L), (82L, 55L), (83L, 55L), (84L, 55L), (85L, 56L), (86L, 57L) }, attacks);
+        Check.Sequence(new[] { (0L, 5, 11L), (0L, 106, 12L), (house, 1001, 4294967301L), (house, 1001, -4294967302L), (0L, 7, 13L) }, writes);
+        Check.Equal(1, triggers);
+        Check.Sequence(new[] { 1043, 1044, 1027, 1028, 1029, 132, 140, 149, 95, 11, 27, 134, 1006, 1006, 1007, 1015, 1008 }, actions);
+        Check.Sequence(new[] { (55L, 7, 90L, 88L), (56L, 0, 91L, 0L) }, damage);
         int record = Delivery(module);
         host.Bytes(record, 576).Clear();
         host.Put32(record + 148, record + 160); host.Put32(record + 152, 416);
@@ -284,7 +334,7 @@ internal static class ExtendedTests
         host.Call("on_decide", record, 1);
         Check.Equal(1, host.I32(record + 144));
         Check.Equal(-1, host.I32(record + 176)); Check.Equal(2, host.I32(record + 180));
-        Console.WriteLine("PASS extended rules: properties, 13 orders, triggers, projectile spec, routines, stock actions, path");
+        Console.WriteLine("PASS extended rules: properties, orders, variables, triggers, projectile spec, routines, stock actions, path");
     }
 
     private static void Ui(string path)
