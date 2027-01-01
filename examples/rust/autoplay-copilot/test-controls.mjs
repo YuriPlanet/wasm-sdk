@@ -16,8 +16,10 @@ function match(saved, allowed = true, actor = null) {
   const nodes = new Map();
   let decisions = 0;
   let frame = 1;
+  let seconds = 0, lastFlush = -Infinity, disk = saved;
   const orders = [];
   const unit = 23n, type = (1n << 48n) | 5n;
+  const weapon = 31n, weaponType = (7n << 48n) | 6n, target = 49n, owner = 2n, cell = 450n;
   const text = (str, out, cap, length) => {
     if (!str) return 2;
     const encoded = new TextEncoder().encode(str);
@@ -34,26 +36,49 @@ function match(saved, allowed = true, actor = null) {
     client_budget_left() { decisions++; return actor ? 500000 : 0; },
     client_send_order(ptr, size) {
       assert.ok(actor, 'Unexpected order during the overlay test');
-      assert.equal(size, 32);
-      assert.equal(memory().getBigInt64(ptr + 24, true), unit);
-      orders.push([frame, memory().getInt32(ptr, true)]);
+      const command = memory().getInt32(ptr, true);
+      if (command === 19) { // LaunchSuperWeapon
+        assert.equal(size, 24);
+        assert.equal(memory().getBigInt64(ptr + 8, true), cell);
+        assert.equal(memory().getBigInt64(ptr + 16, true), weaponType);
+      } else {
+        assert.equal(size, 32);
+        assert.equal(memory().getBigInt64(ptr + 24, true), unit);
+      }
+      orders.push([frame, command]);
       return 0;
     },
     client_find(ptr, len, out, cap, res) {
-      // Only the viewer's on-map objects query returns a result.
-      if (!actor || memory().getInt32(ptr, true) !== 0 || memory().getBigInt64(ptr + 32, true) !== 1n) return 2;
+      if (!actor) return 2;
+      const scope = memory().getInt32(ptr, true);
+      const own = memory().getBigInt64(ptr + 32, true) === 1n;
+      let found;
+      if (scope === 0 && own) found = unit;
+      else if (scope === 8 && own && actor.weapon) found = weapon;
+      else if (scope === 0 && actor.weapon) {
+        assert.equal(memory().getBigInt64(ptr + 40, true), 1n); // Viewer
+        if (!actor.visible) return 2;
+        const clauses = memory().getInt32(ptr + 56, true);
+        for (let i = 0; i < clauses; i++) {
+          const clause = ptr + 64 + i * 16;
+          if (memory().getInt32(clause + 4, true) === 2
+              && memory().getBigInt64(clause + 8, true) !== actor.category) return 2;
+        }
+        found = target;
+      } else return 2;
       assert.ok(cap >= 1);
-      memory().setBigInt64(out, unit, true);
+      memory().setBigInt64(out, found, true);
       memory().setInt32(res, 1, true);
       memory().setBigInt64(res + 8, 0n, true);
       return 0;
     },
     client_name_of(kind, id, out, cap, length) {
-      return text(id === 5 ? 'Vehicle' : null, out, cap, length);
+      return text(({ 5: 'Actor', 6: 'Special' })[id], out, cap, length);
     },
     client_rules_get(section, len, key, keyLen, out, cap, length) {
       const read = (ptr, size) => new TextDecoder().decode(bytes(ptr, size));
-      const rules = { 'Vehicle.DeploysInto': 'Yard', 'Yard.ConstructionYard': 'yes' };
+      const rules = { 'Actor.DeploysInto': 'Yard', 'Yard.ConstructionYard': 'yes',
+        'Actor.SuperWeapon': actor.weapon && 'Special', 'Special.Type': actor.weapon };
       return text(rules[read(section, len) + '.' + read(key, keyLen)], out, cap, length);
     },
     client_get(ref, key, out) {
@@ -72,6 +97,12 @@ function match(saved, allowed = true, actor = null) {
         values[4] = 100n; // Strength
       }
       if (ref === 1n) values[82] = 1000n; // Money
+      if (ref === weapon) values[0] = weaponType;
+      if (ref === owner) values[32] = actor.relation;
+      if (ref === target) {
+        values[1] = owner;
+        values[9] = cell;
+      }
       if (!(key in values)) return 4;
       memory().setBigInt64(out, values[key], true);
       return 0;
@@ -105,7 +136,14 @@ function match(saved, allowed = true, actor = null) {
       return 0;
     },
     client_storage_write(key, size, ptr, len) {
-      saved = bytes(ptr, len).slice();
+      // 0.5.4 throttles writes to disk, including during rapid clicks.
+      const next = bytes(ptr, len).slice();
+      if (saved && saved.length === next.length && next.every((v, i) => v === saved[i])) return 0;
+      saved = next;
+      if (seconds - lastFlush >= 1) {
+        disk = saved;
+        lastFlush = seconds;
+      }
       return 0;
     },
   };
@@ -120,21 +158,27 @@ function match(saved, allowed = true, actor = null) {
   return {
     orders,
     advance(tick) { frame = tick; render(); },
-    manualOrder(command = 0) {
-      // One 32-byte SimEvent pointing at a 120-byte Commanded record.
+    manualOrder(command = 0) { this.event(1016, command); },
+    event(kind, command, reason = 0) {
+      // One 32-byte SimEvent pointing at a 120-byte simulation record.
       const data = offset + 32;
       bytes(offset, 152).fill(0);
       memory().setInt32(offset, 7, true);
       memory().setInt32(offset + 24, data, true);
       memory().setInt32(offset + 28, 120, true);
-      memory().setInt32(data + 4, 1016, true);
+      memory().setInt32(data + 4, kind, true);
       memory().setBigInt64(data + 24, unit, true);
       memory().setBigInt64(data + 40, 1n, true);
       memory().setBigInt64(data + 72, BigInt(command), true);
+      memory().setBigInt64(data + 80, BigInt(reason), true);
       guest.client_on_events(offset, 1);
     },
     labels: () => buttons().map(([, node]) => node[prop.label]),
-    saved: () => saved,
+    saved: () => disk,
+    elapse(dt) {
+      seconds += dt;
+      guest.client_on_render(dt, 0);
+    },
     decisions: () => decisions,
     availability(state) {
       ({ allowed = true, spectator = false, defeated = false } = state);
@@ -162,6 +206,8 @@ test('all task switches work, persist, and leave the next match under manual con
   }
   game.click('Train Army: OFF');
   game.click('Close');
+  game.elapse(0.65);
+  game.elapse(0.65);
   assert.equal(game.decisions(), 0);
   game.click('Auto Commander: OFF');
   assert.equal(game.decisions(), 1);
@@ -246,4 +292,63 @@ test('damage during repairs cannot toggle the wrench off or undo a manual repair
   manual.advance(601);
   manual.advance(616);
   assert.deepEqual(manual.orders, []);
+});
+
+test('a refused repair can retry after backoff without clearing a player decision', () => {
+  for (const manual of [false, true]) {
+    const game = match(null, true, { selected: false, group: -1, health: 50 });
+    game.click('Auto Commander: OFF');
+    game.advance(16);
+    if (manual) game.manualOrder(14);
+    game.event(1043, 14, 10); // OrderRefused, ToggleRepair, RateLimited
+    game.advance(31);
+    assert.deepEqual(game.orders, [[16, 14]]);
+    game.advance(601);
+    game.advance(616);
+    assert.equal(game.orders.length, manual ? 1 : 2);
+  }
+});
+
+test('strike targets depend on the weapon, sight and owner', () => {
+  for (const [weapon, category] of [
+    ['GeneticConverter', 0n], ['LightningStorm', 3n], ['MultiMissile', 3n], ['PsychicDominator', 3n],
+  ]) {
+    const actor = { selected: false, group: -1, health: 100, weapon,
+      visible: true, relation: 2n, category: category === 0n ? 3n : 0n };
+    const game = match(null, true, actor);
+    game.click('Auto Commander: OFF');
+    assert.deepEqual(game.orders, []); // Wrong type
+    actor.category = category;
+    actor.visible = false;
+    game.advance(16);
+    assert.deepEqual(game.orders, []);
+    actor.visible = true;
+    actor.relation = 1n; // Ally
+    game.advance(31);
+    assert.deepEqual(game.orders, []);
+    actor.relation = 2n; // Enemy
+    game.advance(46);
+    assert.deepEqual(game.orders, [[46, 19]], weapon);
+    if (weapon === 'LightningStorm') {
+      game.advance(61);
+      assert.equal(game.orders.length, 1);
+    }
+  }
+});
+
+test('rapid changes reach disk even while automation is off and the game is paused', () => {
+  const game = match();
+  game.click('Settings');
+  game.click('Build Base: ON');
+  game.elapse(0.1);
+  game.click('Train Army: ON');
+  game.click('Fight & Attack: ON');
+  game.click('Close');
+  game.elapse(0.8);
+  game.elapse(0.5);
+  assert.equal(game.decisions(), 0);
+  const next = match(game.saved());
+  next.click('Settings');
+  assert.deepEqual(next.labels(), ['Auto Commander: OFF', 'Close', 'Build Base: OFF',
+    'Train Army: OFF', 'Fight & Attack: OFF', 'Superweapons: ON']);
 });

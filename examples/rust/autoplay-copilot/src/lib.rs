@@ -26,8 +26,7 @@ const FLAG_BASE: u8 = 1 << 1;
 const FLAG_TRAIN: u8 = 1 << 2;
 const FLAG_COMBAT: u8 = 1 << 3;
 const FLAG_SUPERWEAPON: u8 = 1 << 4;
-const DEFAULT_FLAGS: u8 =
-    FLAG_MASTER | FLAG_BASE | FLAG_TRAIN | FLAG_COMBAT | FLAG_SUPERWEAPON;
+const DEFAULT_FLAGS: u8 = FLAG_MASTER | FLAG_BASE | FLAG_TRAIN | FLAG_COMBAT | FLAG_SUPERWEAPON;
 
 /// Idle combat units required before launching a coordinated attack wave.
 const ATTACK_WAVE_SIZE: usize = 6;
@@ -129,9 +128,17 @@ impl TimedHandle {
     };
 }
 
+#[derive(Clone, Copy)]
+struct Repair {
+    building: i64,
+    pending: bool,
+}
+
 struct CopilotState {
     flags: u8,
     settings_open: bool,
+    prefs_dirty: bool,
+    write_wait: f32,
     last_sim_frame: i32,
     backoff_until: i32,
     last_deploy_frame: i32,
@@ -146,7 +153,7 @@ struct CopilotState {
     types: [TypeInfo; MAX_TYPES],
     bad_cells: [TimedHandle; MAX_BAD_CELLS],
     manual_holds: [TimedHandle; MAX_MANUAL_HOLDS],
-    repairs: [i64; MAX_REPAIR_TRACK],
+    repairs: [Repair; MAX_REPAIR_TRACK],
     repair_count: usize,
     repair_candidate: i64,
 }
@@ -156,6 +163,8 @@ impl CopilotState {
         Self {
             flags: DEFAULT_FLAGS & !FLAG_MASTER,
             settings_open: false,
+            prefs_dirty: false,
+            write_wait: 0.0,
             last_sim_frame: -DECISION_INTERVAL,
             backoff_until: 0,
             last_deploy_frame: -120,
@@ -170,7 +179,10 @@ impl CopilotState {
             types: [TypeInfo::EMPTY; MAX_TYPES],
             bad_cells: [TimedHandle::EMPTY; MAX_BAD_CELLS],
             manual_holds: [TimedHandle::EMPTY; MAX_MANUAL_HOLDS],
-            repairs: [NO_HANDLE; MAX_REPAIR_TRACK],
+            repairs: [Repair {
+                building: NO_HANDLE,
+                pending: false,
+            }; MAX_REPAIR_TRACK],
             repair_count: 0,
             repair_candidate: NO_HANDLE,
         }
@@ -200,9 +212,16 @@ impl CopilotState {
         self.has_flag(FLAG_SUPERWEAPON)
     }
 
-    fn save_prefs(&self) {
-        let data = [PREFS_VERSION, self.flags & !FLAG_MASTER];
-        let _ = Storage::write(PREFS_KEY, &data);
+    fn save_prefs(&mut self, dt: f32) {
+        // The host can flush once per second. Keep the latest choices here
+        // until another write can reach disk, even when the master is off.
+        self.write_wait = (self.write_wait - dt).max(0.0);
+        if self.prefs_dirty && self.write_wait == 0.0 {
+            let data = [PREFS_VERSION, self.flags & !FLAG_MASTER];
+            let _ = Storage::write(PREFS_KEY, &data);
+            self.prefs_dirty = false;
+            self.write_wait = 1.1;
+        }
     }
 
     fn load_prefs(&mut self) {
@@ -310,20 +329,23 @@ impl CopilotState {
 
     // The repair order toggles the wrench. Once either the
     // player or this co-pilot uses the wrench, leave it alone until full health.
-    fn hold_repair(&mut self, building: i64) {
-        if self.repair_count < MAX_REPAIR_TRACK
-            && !self.repairs[..self.repair_count].contains(&building)
-        {
-            self.repairs[self.repair_count] = building;
+    fn repair_slot(&self, building: i64) -> Option<usize> {
+        self.repairs[..self.repair_count]
+            .iter()
+            .position(|repair| repair.building == building)
+    }
+
+    fn hold_repair(&mut self, building: i64, pending: bool) {
+        if let Some(slot) = self.repair_slot(building) {
+            self.repairs[slot].pending &= pending;
+        } else if self.repair_count < MAX_REPAIR_TRACK {
+            self.repairs[self.repair_count] = Repair { building, pending };
             self.repair_count += 1;
         }
     }
 
     fn release_repair(&mut self, building: i64) {
-        if let Some(slot) = self.repairs[..self.repair_count]
-            .iter()
-            .position(|&id| id == building)
-        {
+        if let Some(slot) = self.repair_slot(building) {
             self.repair_count -= 1;
             self.repairs[slot] = self.repairs[self.repair_count];
         }
@@ -494,7 +516,8 @@ fn inspect_type(ty: TypeRef) -> TypeInfo {
                 }
                 if rule_yes(sec, "Refinery")
                     || rule_yes(sec, "ResourceDestination")
-                    || (eq_ignore_ascii_case(build_cat, "Resource") && rule_int(sec, "Storage", 0) > 0)
+                    || (eq_ignore_ascii_case(build_cat, "Resource")
+                        && rule_int(sec, "Storage", 0) > 0)
                 {
                     roles |= ROLE_REFINERY;
                 }
@@ -754,7 +777,7 @@ fn update_hud(st: &mut CopilotState, show: bool) {
 
 fn toggle_task(st: &mut CopilotState, bit: u8) {
     st.flags ^= bit;
-    st.save_prefs();
+    st.prefs_dirty = true;
 }
 
 fn on_click(event: &ClientEventRecord) {
@@ -790,14 +813,13 @@ fn on_sim_event(event: &ClientEventRecord) {
     let now = client::frame();
 
     // Respect human commands: leave any manually ordered unit alone for 30 seconds.
-    if sim.kind == Event::COMMANDED
-        && CommandIssuer::from_id(sim.id) == Some(CommandIssuer::Player)
-        && sim.subject != NO_HANDLE
-    {
+    if sim.kind == Event::COMMANDED && sim.subject != NO_HANDLE {
         if sim.value == Command::ToggleRepair as i64 {
-            st.hold_repair(sim.subject);
+            st.hold_repair(sim.subject, false);
         }
-        st.hold_manual(sim.subject, now.saturating_add(MANUAL_HOLD_FRAMES));
+        if CommandIssuer::from_id(sim.id) == Some(CommandIssuer::Player) {
+            st.hold_manual(sim.subject, now.saturating_add(MANUAL_HOLD_FRAMES));
+        }
         return;
     }
 
@@ -806,6 +828,16 @@ fn on_sim_event(event: &ClientEventRecord) {
     }
 
     if sim.kind == Event::ORDER_REFUSED {
+        // An accepted order can still be dropped from a full command queue.
+        // Only undo a pending request. A player's wrench choice takes priority.
+        if sim.value == Command::ToggleRepair as i64
+            && st
+                .repair_slot(sim.subject)
+                .is_some_and(|slot| st.repairs[slot].pending)
+        {
+            st.release_repair(sim.subject);
+            st.repair_candidate = NO_HANDLE;
+        }
         if sim.value2 == RefuseReason::RATE_LIMITED {
             st.backoff_until = now.saturating_add(30);
         } else if sim.value == Command::PlaceReadyBuilding as i64
@@ -847,11 +879,10 @@ fn unit_is_free_for_copilot(st: &CopilotState, unit: Techno, now: i32) -> bool {
     }
     // A selection reserves the unit even before the player gives an order.
     // If the host cannot confirm both facts, leave control with the player.
-    client::get(unit, Prop::Selected) == Ok(0)
-        && client::get(unit, Prop::ControlGroup) == Ok(-1)
+    client::get(unit, Prop::Selected) == Ok(0) && client::get(unit, Prop::ControlGroup) == Ok(-1)
 }
 
-fn render(_dt: f32, _alpha: f32) {
+fn render(dt: f32, _alpha: f32) {
     let me = Client::viewer();
     let allowed = !me.is_none()
         && !Client::is_spectator()
@@ -859,6 +890,7 @@ fn render(_dt: f32, _alpha: f32) {
         && client::get(me, Prop::IsDefeated) == Ok(0);
 
     let st = STATE.get_mut();
+    st.save_prefs(dt);
     update_hud(st, allowed);
 
     if !allowed || !st.master_on() {
@@ -953,7 +985,7 @@ fn render(_dt: f32, _alpha: f32) {
                         && hp * 100 < max_hp * 65
                         && damaged_building.0 == NO_HANDLE
                         && st.repair_count < MAX_REPAIR_TRACK
-                        && !st.repairs[..st.repair_count].contains(&raw)
+                        && st.repair_slot(raw).is_none()
                         && unit_is_free_for_copilot(st, unit, now)
                     {
                         damaged_building = unit;
@@ -968,8 +1000,7 @@ fn render(_dt: f32, _alpha: f32) {
                         counts.refineries += 1;
                     }
                     if st.base_on()
-                        && idle_harv.0 == NO_HANDLE
-                        && st.harvest_orders.ready(raw, now)
+                        && st.harvest_orders.prefer(raw, idle_harv.0, now)
                         && unit_is_free_for_copilot(st, unit, now)
                         && is_idle(unit)
                     {
@@ -977,7 +1008,8 @@ fn render(_dt: f32, _alpha: f32) {
                     }
                 } else if info.has(ROLE_COMBAT) {
                     counts.vehicles += 1;
-                    if free_combat_len < free_combat.len() && unit_is_free_for_copilot(st, unit, now)
+                    if free_combat_len < free_combat.len()
+                        && unit_is_free_for_copilot(st, unit, now)
                     {
                         free_combat[free_combat_len] = unit;
                         free_combat_len += 1;
@@ -986,7 +1018,8 @@ fn render(_dt: f32, _alpha: f32) {
             } else if info.category == Category::Infantry as i8 {
                 if info.has(ROLE_COMBAT) {
                     counts.infantry += 1;
-                    if free_combat_len < free_combat.len() && unit_is_free_for_copilot(st, unit, now)
+                    if free_combat_len < free_combat.len()
+                        && unit_is_free_for_copilot(st, unit, now)
                     {
                         free_combat[free_combat_len] = unit;
                         free_combat_len += 1;
@@ -1034,12 +1067,12 @@ fn render(_dt: f32, _alpha: f32) {
         && money >= 400
         && orders.send(&Order::toggle_repair(&[damaged_building]))
     {
-        st.hold_repair(damaged_building.0);
+        st.hold_repair(damaged_building.0, true);
     }
     st.repair_candidate = damaged_building.0;
 
     if idle_harv.0 != NO_HANDLE && counts.refineries > 0 && orders.left > 0 {
-        let avoid = st.harvest_orders.avoid(idle_harv.0, now);
+        let avoid = st.harvest_orders.begin_search(idle_harv.0, now);
         let ore = client::get(idle_harv, Prop::Cell)
             .ok()
             .filter(|&cell| cell != NO_HANDLE)
@@ -1056,10 +1089,7 @@ fn render(_dt: f32, _alpha: f32) {
     }
 
     // 3. Discover currently buildable types once if production is enabled and we have capacity.
-    if (st.base_on() || st.train_on())
-        && orders.left > 0
-        && client::budget_left() >= BUDGET_GUARD
-    {
+    if (st.base_on() || st.train_on()) && orders.left > 0 && client::budget_left() >= BUDGET_GUARD {
         let mut buildable = [TypeInfo::EMPTY; 48];
         let mut b_len = 0usize;
         let mut tfind = Find::types(TypeRef::any(NameKind::TechnoType))
@@ -1448,7 +1478,7 @@ fn pick_combat_unit(
     Some(candidates[(cycle as usize) % count])
 }
 
-fn offensive_strike_delay(sw_ty: TypeRef) -> Option<i32> {
+fn offensive_strike(sw_ty: TypeRef) -> Option<(Category, i32)> {
     let mut name_buf = [0u8; 48];
     let Ok(sec) = client::name_of(NameKind::SuperWeapon, sw_ty.id(), &mut name_buf) else {
         return None;
@@ -1465,19 +1495,24 @@ fn offensive_strike_delay(sw_ty: TypeRef) -> Option<i32> {
         }
         let warning = rule_int("General", "LightningDeferment", 250).max(0);
         let duration = rule_int("General", "LightningStormDuration", 180).max(0);
-        return Some(warning.saturating_add(duration).saturating_add(DECISION_INTERVAL));
+        let delay = warning
+            .saturating_add(duration)
+            .saturating_add(DECISION_INTERVAL);
+        return Some((Category::Building, delay));
     }
-    (eq_ignore_ascii_case(t, "MultiMissile")
-        || eq_ignore_ascii_case(t, "PsychicDominator")
-        || eq_ignore_ascii_case(t, "GeneticMutator"))
-        .then_some(0)
+    if eq_ignore_ascii_case(t, "GeneticConverter") || eq_ignore_ascii_case(t, "GeneticMutator") {
+        return Some((Category::Infantry, 0));
+    }
+    (eq_ignore_ascii_case(t, "MultiMissile") || eq_ignore_ascii_case(t, "PsychicDominator"))
+        .then_some((Category::Building, 0))
 }
 
 fn find_nearest_ore(me: House, origin: Cell, avoid: Option<i64>) -> Option<Cell> {
-    let mut find = Find::cells()
-        .near(origin, 24 * 256)
-        .seen_by(me)
-        .where_prop(Prop::Ore, Op::Gt, 0);
+    let mut find =
+        Find::cells()
+            .near(origin, 24 * 256)
+            .seen_by(me)
+            .where_prop(Prop::Ore, Op::Gt, 0);
     let mut page = [NO_HANDLE; 32];
     let mut after = 0;
     let mut best = NO_HANDLE;
@@ -1517,15 +1552,15 @@ fn find_nearest_ore(me: House, origin: Cell, avoid: Option<i64>) -> Option<Cell>
 fn find_visible_enemy(
     me: House,
     near: Option<(Cell, i32)>,
-    buildings_only: bool,
+    category: Option<Category>,
 ) -> Option<(Techno, Cell)> {
     let mut find = Find::objects()
         .seen_by(me)
         .where_prop(Prop::OnMap, Op::Eq, 1)
         .where_prop(Prop::Owner, Op::Ne, me.0)
         .where_prop(Prop::HealthPercent, Op::Gt, 0);
-    if buildings_only {
-        find = find.where_prop(Prop::Category, Op::Eq, Category::Building as i64);
+    if let Some(category) = category {
+        find = find.where_prop(Prop::Category, Op::Eq, category as i64);
     }
     if let Some((center, radius)) = near {
         find = find.near(center, radius);
@@ -1589,7 +1624,7 @@ fn run_combat(
 
     // Defense scramble with idle defenders if a visible enemy approaches our base.
     if base.0 != NO_HANDLE && idle_len > 0 {
-        if let Some((threat, _)) = find_visible_enemy(me, Some((base, 16 * 256)), false) {
+        if let Some((threat, _)) = find_visible_enemy(me, Some((base, 16 * 256)), None) {
             let take = idle_len.min(12);
             orders.send(&Order::attack(&idle[..take], threat));
             return;
@@ -1600,8 +1635,8 @@ fn run_combat(
     if idle_len < ATTACK_WAVE_SIZE || now.saturating_sub(st.last_attack_frame) < 225 {
         return;
     }
-    let target = find_visible_enemy(me, None, true)
-        .or_else(|| find_visible_enemy(me, None, false));
+    let target = find_visible_enemy(me, None, Some(Category::Building))
+        .or_else(|| find_visible_enemy(me, None, None));
     if let Some((_, target_cell)) = target {
         if orders.send(&Order::attack_move(&idle[..idle_len], target_cell)) {
             st.last_attack_frame = now;
@@ -1610,9 +1645,6 @@ fn run_combat(
 }
 
 fn fire_ready_superweapons(st: &mut CopilotState, me: House, now: i32, orders: &mut OrderCap) {
-    let Some((_, target_cell)) = find_visible_enemy(me, None, true) else {
-        return;
-    };
     let mut find = Find::super_weapons()
         .owned_by(me)
         .where_prop(Prop::Ready, Op::Eq, 1);
@@ -1629,12 +1661,15 @@ fn fire_ready_superweapons(st: &mut CopilotState, me: House, now: i32, orders: &
             if ty_raw == NO_HANDLE {
                 continue;
             }
-            let Some(delay) = offensive_strike_delay(ty) else {
+            let Some((category, delay)) = offensive_strike(ty) else {
                 continue;
             };
             if delay > 0 && now < st.next_storm_frame {
                 continue;
             }
+            let Some((_, target_cell)) = find_visible_enemy(me, None, Some(category)) else {
+                continue;
+            };
             if orders.send(&Order::launch_super_weapon(ty, target_cell)) && delay > 0 {
                 st.next_storm_frame = now.saturating_add(delay);
             }

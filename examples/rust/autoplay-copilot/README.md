@@ -24,7 +24,7 @@ can still finish orders already given.
 | Build Base | Deploys the MCV, expands the base, manages miners, and repairs damaged buildings. |
 | Train Army | Trains infantry and builds vehicles and aircraft. |
 | Fight & Attack | Sends idle units to defend or attack visible enemies. |
-| Superweapons | Fires ready offensive superweapons at visible enemy structures. |
+| Superweapons | Targets visible enemy buildings, or visible enemy infantry with the Genetic Mutator. |
 
 Selected units and units in a control group stay under your control. Deselect
 your MCV if you want the co-pilot to deploy it. A manual order also
@@ -45,7 +45,8 @@ node test-controls.mjs
 ```
 
 The test runs the compiled module with a small host that checks the overlay,
-task preferences, handoff of selected units and repairs. To check gameplay, copy
+task preferences, player control of selected units, repair retries and targeting.
+To check gameplay, copy
 `target/wasm32-unknown-unknown/release/autoplay_copilot.wasm` into
 `Copilots/` beside `VERA.INI`, select it, and play Skirmish.
 
