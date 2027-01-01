@@ -175,6 +175,7 @@ function match(saved, allowed = true, actor = null) {
     },
     labels: () => buttons().map(([, node]) => node[prop.label]),
     saved: () => disk,
+    onExit: () => saved, // Normal match cleanup flushes pending writes.
     elapse(dt) {
       seconds += dt;
       guest.client_on_render(dt, 0);
@@ -344,11 +345,14 @@ test('rapid changes reach disk even while automation is off and the game is paus
   game.click('Train Army: ON');
   game.click('Fight & Attack: ON');
   game.click('Close');
+  const immediate = match(game.onExit());
+  immediate.click('Settings');
+  assert.deepEqual(immediate.labels(), ['Auto Commander: OFF', 'Close', 'Build Base: OFF',
+    'Train Army: OFF', 'Fight & Attack: OFF', 'Superweapons: ON']);
   game.elapse(0.8);
   game.elapse(0.5);
   assert.equal(game.decisions(), 0);
   const next = match(game.saved());
   next.click('Settings');
-  assert.deepEqual(next.labels(), ['Auto Commander: OFF', 'Close', 'Build Base: OFF',
-    'Train Army: OFF', 'Fight & Attack: OFF', 'Superweapons: ON']);
+  assert.deepEqual(next.labels(), immediate.labels());
 });

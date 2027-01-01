@@ -17,7 +17,7 @@ use vera20k_sdk::client;
 use vera20k_sdk::client::prelude::*;
 use vera20k_sdk::{Category, Command, Event, Find, Mission, Op, Order, Relation};
 
-/// Persistent storage key for user settings (`[version, flags]`).
+/// Persistent settings use a version, task flags and an optional trailing edit marker.
 const PREFS_KEY: &str = "prefs";
 const PREFS_VERSION: u8 = 3;
 
@@ -212,15 +212,18 @@ impl CopilotState {
         self.has_flag(FLAG_SUPERWEAPON)
     }
 
-    fn save_prefs(&mut self, dt: f32) {
-        // The host can flush once per second. Keep the latest choices here
-        // until another write can reach disk, even when the master is off.
-        self.write_wait = (self.write_wait - dt).max(0.0);
-        if self.prefs_dirty && self.write_wait == 0.0 {
-            let data = [PREFS_VERSION, self.flags & !FLAG_MASTER];
-            let _ = Storage::write(PREFS_KEY, &data);
+    fn finish_prefs(&mut self, dt: f32) {
+        if self.prefs_dirty {
             self.prefs_dirty = false;
             self.write_wait = 1.1;
+        } else if self.write_wait > 0.0 {
+            self.write_wait -= dt;
+            if self.write_wait <= 0.0 {
+                // The host flushes at most once a second and skips identical writes.
+                // Drop the edit marker once a burst of clicks has settled.
+                let data = [PREFS_VERSION, self.flags & !FLAG_MASTER];
+                let _ = Storage::write(PREFS_KEY, &data);
+            }
         }
     }
 
@@ -777,7 +780,9 @@ fn update_hud(st: &mut CopilotState, show: bool) {
 
 fn toggle_task(st: &mut CopilotState, bit: u8) {
     st.flags ^= bit;
-    st.prefs_dirty = true;
+    // Send every change immediately so even a match ending now can save it.
+    let data = [PREFS_VERSION, st.flags & !FLAG_MASTER, 1];
+    st.prefs_dirty = Storage::write(PREFS_KEY, &data).is_ok();
 }
 
 fn on_click(event: &ClientEventRecord) {
@@ -890,7 +895,7 @@ fn render(dt: f32, _alpha: f32) {
         && client::get(me, Prop::IsDefeated) == Ok(0);
 
     let st = STATE.get_mut();
-    st.save_prefs(dt);
+    st.finish_prefs(dt);
     update_hud(st, allowed);
 
     if !allowed || !st.master_on() {
