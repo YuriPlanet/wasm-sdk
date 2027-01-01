@@ -9,6 +9,8 @@
 //! discovery (RFC 0.6.6), and `client::budget_left()` throttling (RFC 0.6.3).
 #![no_std]
 
+mod harvest;
+
 use core::cell::UnsafeCell;
 
 use vera20k_sdk::client;
@@ -150,6 +152,7 @@ struct CopilotState {
     last_deploy_frame: i32,
     last_attack_frame: i32,
     next_storm_frame: i32,
+    harvest_orders: harvest::HarvestOrders,
     last_place_cell: i64,
     base_cell: i64,
     train_cycle: u32,
@@ -171,6 +174,7 @@ impl CopilotState {
             last_deploy_frame: -120,
             last_attack_frame: 0,
             next_storm_frame: 0,
+            harvest_orders: harvest::HarvestOrders::new(),
             last_place_cell: NO_HANDLE,
             base_cell: NO_HANDLE,
             train_cycle: 0,
@@ -998,7 +1002,9 @@ fn render(_dt: f32, _alpha: f32) {
                     if info.has(ROLE_REFINERY) {
                         counts.refineries += 1;
                     }
-                    if idle_harv.0 == NO_HANDLE
+                    if st.base_on()
+                        && idle_harv.0 == NO_HANDLE
+                        && st.harvest_orders.ready(raw, now)
                         && unit_is_free_for_copilot(st, unit, now)
                         && is_idle(unit)
                     {
@@ -1063,9 +1069,16 @@ fn render(_dt: f32, _alpha: f32) {
         }
     }
 
-    if st.base_on() && idle_harv.0 != NO_HANDLE && base.0 != NO_HANDLE && orders.left > 0 {
-        if let Some(ore_cell) = find_nearest_ore(me, base) {
-            orders.send(&Order::harvest(&[idle_harv], ore_cell));
+    if idle_harv.0 != NO_HANDLE && counts.refineries > 0 && orders.left > 0 {
+        let avoid = st.harvest_orders.avoid(idle_harv.0, now);
+        let ore = client::get(idle_harv, Prop::Cell)
+            .ok()
+            .filter(|&cell| cell != NO_HANDLE)
+            .and_then(|cell| find_nearest_ore(me, Cell(cell), avoid));
+        if let Some(cell) = ore {
+            if orders.send(&Order::harvest(&[idle_harv], cell)) {
+                st.harvest_orders.sent(idle_harv.0, cell.0, now);
+            }
         }
     }
 
@@ -1491,9 +1504,9 @@ fn offensive_strike_delay(sw_ty: TypeRef) -> Option<i32> {
         .then_some(0)
 }
 
-fn find_nearest_ore(me: House, base: Cell) -> Option<Cell> {
+fn find_nearest_ore(me: House, origin: Cell, avoid: Option<i64>) -> Option<Cell> {
     let mut find = Find::cells()
-        .near(base, 24 * 256)
+        .near(origin, 24 * 256)
         .seen_by(me)
         .where_prop(Prop::Ore, Op::Gt, 0);
     let mut page = [NO_HANDLE; 32];
@@ -1508,9 +1521,12 @@ fn find_nearest_ore(me: House, base: Cell) -> Option<Cell> {
             break;
         };
         for &raw in &page[..count] {
+            if Some(raw) == avoid {
+                continue;
+            }
             let c = Cell(raw);
-            let dx = i64::from(c.x()) - i64::from(base.x());
-            let dy = i64::from(c.y()) - i64::from(base.y());
+            let dx = i64::from(c.x()) - i64::from(origin.x());
+            let dy = i64::from(c.y()) - i64::from(origin.y());
             let d2 = dx * dx + dy * dy;
             if d2 < best_d2 {
                 best_d2 = d2;
