@@ -52,7 +52,7 @@ const KIND_AIRCRAFT: i64 = 5;
 const MAX_TYPES: usize = 192;
 const MAX_BAD_CELLS: usize = 24;
 const MAX_MANUAL_HOLDS: usize = 256;
-const MAX_REPAIR_TRACK: usize = 32;
+const MAX_REPAIR_TRACK: usize = 256;
 
 // ------------------------------------------------------------ Single-threaded state
 
@@ -129,21 +129,6 @@ impl TimedHandle {
     };
 }
 
-#[derive(Clone, Copy)]
-struct TrackedRepair {
-    handle: i64,
-    last_hp: i32,
-    toggled_frame: i32,
-}
-
-impl TrackedRepair {
-    const EMPTY: Self = Self {
-        handle: NO_HANDLE,
-        last_hp: 0,
-        toggled_frame: 0,
-    };
-}
-
 struct CopilotState {
     flags: u8,
     settings_open: bool,
@@ -161,7 +146,9 @@ struct CopilotState {
     types: [TypeInfo; MAX_TYPES],
     bad_cells: [TimedHandle; MAX_BAD_CELLS],
     manual_holds: [TimedHandle; MAX_MANUAL_HOLDS],
-    repairs: [TrackedRepair; MAX_REPAIR_TRACK],
+    repairs: [i64; MAX_REPAIR_TRACK],
+    repair_count: usize,
+    repair_candidate: i64,
 }
 
 impl CopilotState {
@@ -183,7 +170,9 @@ impl CopilotState {
             types: [TypeInfo::EMPTY; MAX_TYPES],
             bad_cells: [TimedHandle::EMPTY; MAX_BAD_CELLS],
             manual_holds: [TimedHandle::EMPTY; MAX_MANUAL_HOLDS],
-            repairs: [TrackedRepair::EMPTY; MAX_REPAIR_TRACK],
+            repairs: [NO_HANDLE; MAX_REPAIR_TRACK],
+            repair_count: 0,
+            repair_candidate: NO_HANDLE,
         }
     }
 
@@ -319,57 +308,25 @@ impl CopilotState {
         upsert_timed(&mut self.manual_holds, unit, until_frame);
     }
 
-    fn needs_repair_toggle(&mut self, bld: i64, hp_pct: i32, now: i32) -> bool {
-        let mut i = 0;
-        while i < MAX_REPAIR_TRACK {
-            if self.repairs[i].handle == bld {
-                if hp_pct >= 98 {
-                    self.repairs[i] = TrackedRepair::EMPTY;
-                    return false;
-                }
-                if hp_pct > self.repairs[i].last_hp {
-                    self.repairs[i].last_hp = hp_pct;
-                    self.repairs[i].toggled_frame = now;
-                    return false;
-                }
-                if now.saturating_sub(self.repairs[i].toggled_frame) < 180 {
-                    return false;
-                }
-                return hp_pct < 65;
-            }
-            i += 1;
+    // The repair order toggles the wrench. Once either the
+    // player or this co-pilot uses the wrench, leave it alone until full health.
+    fn hold_repair(&mut self, building: i64) {
+        if self.repair_count < MAX_REPAIR_TRACK
+            && !self.repairs[..self.repair_count].contains(&building)
+        {
+            self.repairs[self.repair_count] = building;
+            self.repair_count += 1;
         }
-        hp_pct > 0 && hp_pct < 65
     }
 
-    fn mark_repair_toggled(&mut self, bld: i64, hp_pct: i32, now: i32) {
-        if bld == NO_HANDLE {
-            return;
+    fn release_repair(&mut self, building: i64) {
+        if let Some(slot) = self.repairs[..self.repair_count]
+            .iter()
+            .position(|&id| id == building)
+        {
+            self.repair_count -= 1;
+            self.repairs[slot] = self.repairs[self.repair_count];
         }
-        let mut slot = 0usize;
-        let mut oldest = i32::MAX;
-        let mut i = 0;
-        while i < MAX_REPAIR_TRACK {
-            if self.repairs[i].handle == bld {
-                self.repairs[i].last_hp = hp_pct;
-                self.repairs[i].toggled_frame = now;
-                return;
-            }
-            if self.repairs[i].handle == NO_HANDLE {
-                slot = i;
-                break;
-            }
-            if self.repairs[i].toggled_frame < oldest {
-                oldest = self.repairs[i].toggled_frame;
-                slot = i;
-            }
-            i += 1;
-        }
-        self.repairs[slot] = TrackedRepair {
-            handle: bld,
-            last_hp: hp_pct,
-            toggled_frame: now,
-        };
     }
 }
 
@@ -837,8 +794,15 @@ fn on_sim_event(event: &ClientEventRecord) {
         && CommandIssuer::from_id(sim.id) == Some(CommandIssuer::Player)
         && sim.subject != NO_HANDLE
     {
+        if sim.value == Command::ToggleRepair as i64 {
+            st.hold_repair(sim.subject);
+        }
         st.hold_manual(sim.subject, now.saturating_add(MANUAL_HOLD_FRAMES));
         return;
+    }
+
+    if sim.kind == Event::KILLED {
+        st.release_repair(sim.subject);
     }
 
     if sim.kind == Event::ORDER_REFUSED {
@@ -916,7 +880,6 @@ fn render(_dt: f32, _alpha: f32) {
     let mut mcv = Techno(NO_HANDLE);
     let mut yard_cell = Cell(NO_HANDLE);
     let mut damaged_building = Techno(NO_HANDLE);
-    let mut damaged_hp = 100i32;
     let mut idle_harv = Techno(NO_HANDLE);
     let mut free_combat = [Techno(NO_HANDLE); 32];
     let mut free_combat_len = 0usize;
@@ -980,18 +943,20 @@ fn render(_dt: f32, _alpha: f32) {
                 if info.has(ROLE_SUPERWEAPON) {
                     counts.superweapons += 1;
                 }
-                if st.base_on() && !info.has(ROLE_WALL_OR_GATE) {
+                if (st.base_on() || st.repair_count > 0) && !info.has(ROLE_WALL_OR_GATE) {
                     let hp = client::get(unit, Prop::Health).unwrap_or(0);
                     let max_hp = i64::from(info.strength);
-                    if max_hp > 0 && hp > 0 {
-                        let hp_pct = ((hp * 100) / max_hp).clamp(0, 100) as i32;
-                        if st.needs_repair_toggle(raw, hp_pct, now)
-                            && damaged_building.0 == NO_HANDLE
-                            && unit_is_free_for_copilot(st, unit, now)
-                        {
-                            damaged_building = unit;
-                            damaged_hp = hp_pct;
-                        }
+                    if max_hp > 0 && hp >= max_hp {
+                        st.release_repair(raw);
+                    } else if st.base_on()
+                        && hp > 0
+                        && hp * 100 < max_hp * 65
+                        && damaged_building.0 == NO_HANDLE
+                        && st.repair_count < MAX_REPAIR_TRACK
+                        && !st.repairs[..st.repair_count].contains(&raw)
+                        && unit_is_free_for_copilot(st, unit, now)
+                    {
+                        damaged_building = unit;
                     }
                 }
             } else if info.category == Category::Vehicle as i8 {
@@ -1063,11 +1028,15 @@ fn render(_dt: f32, _alpha: f32) {
         }
     }
 
-    if st.base_on() && damaged_building.0 != NO_HANDLE && money >= 400 && orders.left > 0 {
-        if orders.send(&Order::toggle_repair(&[damaged_building])) {
-            st.mark_repair_toggled(damaged_building.0, damaged_hp, now);
-        }
+    // Give the game's own Auto Repair or a player click one decision cycle to arrive first.
+    if damaged_building.0 != NO_HANDLE
+        && st.repair_candidate == damaged_building.0
+        && money >= 400
+        && orders.send(&Order::toggle_repair(&[damaged_building]))
+    {
+        st.hold_repair(damaged_building.0);
     }
+    st.repair_candidate = damaged_building.0;
 
     if idle_harv.0 != NO_HANDLE && counts.refineries > 0 && orders.left > 0 {
         let avoid = st.harvest_orders.avoid(idle_harv.0, now);

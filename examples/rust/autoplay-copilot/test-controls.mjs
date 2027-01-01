@@ -12,7 +12,7 @@ const offset = new DataView(delivery).getUint32(1, true);
 const prop = { defeated: 87, enabled: 101, label: 151, visible: 156, dismissable: 157,
   viewer: 170, spectator: 171, automation: 227 };
 
-function match(saved, allowed = true, mcv = null) {
+function match(saved, allowed = true, actor = null) {
   const nodes = new Map();
   let decisions = 0;
   let frame = 1;
@@ -31,9 +31,9 @@ function match(saved, allowed = true, mcv = null) {
     client_log() {},
     client_action: () => 0,
     client_frame: () => frame,
-    client_budget_left() { decisions++; return mcv ? 500000 : 0; },
+    client_budget_left() { decisions++; return actor ? 500000 : 0; },
     client_send_order(ptr, size) {
-      assert.ok(mcv, 'Unexpected order during the overlay test');
+      assert.ok(actor, 'Unexpected order during the overlay test');
       assert.equal(size, 32);
       assert.equal(memory().getBigInt64(ptr + 24, true), unit);
       orders.push([frame, memory().getInt32(ptr, true)]);
@@ -41,7 +41,7 @@ function match(saved, allowed = true, mcv = null) {
     },
     client_find(ptr, len, out, cap, res) {
       // Only the viewer's on-map objects query returns a result.
-      if (!mcv || memory().getInt32(ptr, true) !== 0 || memory().getBigInt64(ptr + 32, true) !== 1n) return 2;
+      if (!actor || memory().getInt32(ptr, true) !== 0 || memory().getBigInt64(ptr + 32, true) !== 1n) return 2;
       assert.ok(cap >= 1);
       memory().setBigInt64(out, unit, true);
       memory().setInt32(res, 1, true);
@@ -63,10 +63,15 @@ function match(saved, allowed = true, mcv = null) {
       };
       if (ref === unit) {
         values[0] = type;
-        values[31] = BigInt(mcv.selected);
-        values[186] = BigInt(mcv.group);
+        values[31] = BigInt(actor.selected);
+        values[186] = BigInt(actor.group);
+        if (actor.health !== undefined) values[3] = BigInt(actor.health);
       }
-      if (ref === type) values[2] = 1n; // Vehicle
+      if (ref === type) {
+        values[2] = actor.health === undefined ? 1n : 3n; // Vehicle or building
+        values[4] = 100n; // Strength
+      }
+      if (ref === 1n) values[82] = 1000n; // Money
       if (!(key in values)) return 4;
       memory().setBigInt64(out, values[key], true);
       return 0;
@@ -115,7 +120,7 @@ function match(saved, allowed = true, mcv = null) {
   return {
     orders,
     advance(tick) { frame = tick; render(); },
-    manualOrder() {
+    manualOrder(command = 0) {
       // One 32-byte SimEvent pointing at a 120-byte Commanded record.
       const data = offset + 32;
       bytes(offset, 152).fill(0);
@@ -125,6 +130,7 @@ function match(saved, allowed = true, mcv = null) {
       memory().setInt32(data + 4, 1016, true);
       memory().setBigInt64(data + 24, unit, true);
       memory().setBigInt64(data + 40, 1n, true);
+      memory().setBigInt64(data + 72, BigInt(command), true);
       guest.client_on_events(offset, 1);
     },
     labels: () => buttons().map(([, node]) => node[prop.label]),
@@ -211,4 +217,33 @@ test('the player keeps a selected, grouped or recently ordered MCV', () => {
   game.click('Auto Commander: ON');
   game.advance(600);
   assert.equal(game.orders.length, 1);
+});
+
+test('damage during repairs cannot toggle the wrench off or undo a manual repair choice', () => {
+  const building = { selected: true, group: -1, health: 50 };
+  const game = match(null, true, building);
+  game.click('Auto Commander: OFF');
+  assert.deepEqual(game.orders, []);
+  building.selected = false;
+  game.advance(16);
+  assert.deepEqual(game.orders, []);
+  game.advance(31);
+  assert.deepEqual(game.orders, [[31, 14]]); // ToggleRepair
+  building.health = 35;
+  game.advance(211);
+  game.advance(421);
+  assert.deepEqual(game.orders, [[31, 14]]);
+  building.health = 100;
+  game.advance(436);
+  building.health = 40;
+  game.advance(451);
+  game.advance(466);
+  assert.deepEqual(game.orders, [[31, 14], [466, 14]]);
+
+  const manual = match(null, true, building);
+  manual.manualOrder(14);
+  manual.click('Auto Commander: OFF');
+  manual.advance(601);
+  manual.advance(616);
+  assert.deepEqual(manual.orders, []);
 });
