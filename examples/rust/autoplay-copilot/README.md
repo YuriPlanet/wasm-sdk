@@ -24,7 +24,8 @@ can still finish orders already given.
 | Fight & Attack | Sends idle units to defend or attack visible enemies. |
 | Superweapons | Fires ready offensive superweapons at visible enemy structures. |
 
-Units in a control group stay under your control. A manual order also
+Selected units and units in a control group stay under your control. Deselect
+your MCV if you want the co-pilot to deploy it. A manual order also
 reserves the unit for 450 simulation frames. The co-pilot uses ordinary
 player orders and only the information the game makes available to you.
 

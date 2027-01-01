@@ -881,8 +881,10 @@ fn unit_is_free_for_copilot(st: &CopilotState, unit: Techno, now: i32) -> bool {
     if st.is_manually_held(unit.0, now) {
         return false;
     }
-    // Control groups belong strictly to the player.
-    client::get(unit, Prop::ControlGroup).unwrap_or(-1) < 0
+    // A selection reserves the unit even before the player gives an order.
+    // If the host cannot confirm both facts, leave control with the player.
+    client::get(unit, Prop::Selected) == Ok(0)
+        && client::get(unit, Prop::ControlGroup) == Ok(-1)
 }
 
 fn render(_dt: f32, _alpha: f32) {
@@ -985,6 +987,7 @@ fn render(_dt: f32, _alpha: f32) {
                         let hp_pct = ((hp * 100) / max_hp).clamp(0, 100) as i32;
                         if st.needs_repair_toggle(raw, hp_pct, now)
                             && damaged_building.0 == NO_HANDLE
+                            && unit_is_free_for_copilot(st, unit, now)
                         {
                             damaged_building = unit;
                             damaged_hp = hp_pct;

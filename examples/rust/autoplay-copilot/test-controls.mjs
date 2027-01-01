@@ -12,24 +12,61 @@ const offset = new DataView(delivery).getUint32(1, true);
 const prop = { defeated: 87, enabled: 101, label: 151, visible: 156, dismissable: 157,
   viewer: 170, spectator: 171, automation: 227 };
 
-function match(saved, allowed = true) {
+function match(saved, allowed = true, mcv = null) {
   const nodes = new Map();
   let decisions = 0;
+  let frame = 1;
+  const orders = [];
+  const unit = 23n, type = (1n << 48n) | 5n;
+  const text = (str, out, cap, length) => {
+    if (!str) return 2;
+    const encoded = new TextEncoder().encode(str);
+    assert.ok(encoded.length <= cap);
+    bytes(out, cap).set(encoded);
+    memory().setInt32(length, encoded.length, true);
+    return 0;
+  };
   let spectator = false, defeated = false;
   const host = {
     client_log() {},
     client_action: () => 0,
-    client_frame: () => 1,
-    client_budget_left() { decisions++; return 0; },
-    client_send_order() { assert.fail('Unexpected order during the overlay test'); },
-    client_find: () => 4,
-    client_name_of: () => 4,
-    client_rules_get: () => 4,
+    client_frame: () => frame,
+    client_budget_left() { decisions++; return mcv ? 500000 : 0; },
+    client_send_order(ptr, size) {
+      assert.ok(mcv, 'Unexpected order during the overlay test');
+      assert.equal(size, 32);
+      assert.equal(memory().getBigInt64(ptr + 24, true), unit);
+      orders.push([frame, memory().getInt32(ptr, true)]);
+      return 0;
+    },
+    client_find(ptr, len, out, cap, res) {
+      // Only the viewer's on-map objects query returns a result.
+      if (!mcv || memory().getInt32(ptr, true) !== 0 || memory().getBigInt64(ptr + 32, true) !== 1n) return 2;
+      assert.ok(cap >= 1);
+      memory().setBigInt64(out, unit, true);
+      memory().setInt32(res, 1, true);
+      memory().setBigInt64(res + 8, 0n, true);
+      return 0;
+    },
+    client_name_of(kind, id, out, cap, length) {
+      return text(id === 5 ? 'Vehicle' : null, out, cap, length);
+    },
+    client_rules_get(section, len, key, keyLen, out, cap, length) {
+      const read = (ptr, size) => new TextDecoder().decode(bytes(ptr, size));
+      const rules = { 'Vehicle.DeploysInto': 'Yard', 'Yard.ConstructionYard': 'yes' };
+      return text(rules[read(section, len) + '.' + read(key, keyLen)], out, cap, length);
+    },
     client_get(ref, key, out) {
       const values = {
         [prop.defeated]: BigInt(defeated), [prop.viewer]: 1n,
         [prop.spectator]: BigInt(spectator), [prop.automation]: BigInt(allowed),
       };
+      if (ref === unit) {
+        values[0] = type;
+        values[31] = BigInt(mcv.selected);
+        values[186] = BigInt(mcv.group);
+      }
+      if (ref === type) values[2] = 1n; // Vehicle
       if (!(key in values)) return 4;
       memory().setBigInt64(out, values[key], true);
       return 0;
@@ -76,6 +113,20 @@ function match(saved, allowed = true) {
   guest.client_on_start();
   render();
   return {
+    orders,
+    advance(tick) { frame = tick; render(); },
+    manualOrder() {
+      // One 32-byte SimEvent pointing at a 120-byte Commanded record.
+      const data = offset + 32;
+      bytes(offset, 152).fill(0);
+      memory().setInt32(offset, 7, true);
+      memory().setInt32(offset + 24, data, true);
+      memory().setInt32(offset + 28, 120, true);
+      memory().setInt32(data + 4, 1016, true);
+      memory().setBigInt64(data + 24, unit, true);
+      memory().setBigInt64(data + 40, 1n, true);
+      guest.client_on_events(offset, 1);
+    },
     labels: () => buttons().map(([, node]) => node[prop.label]),
     saved: () => saved,
     decisions: () => decisions,
@@ -140,4 +191,24 @@ test('permission loss, watching and defeat hide every control and stop new decis
     assert.deepEqual(game.labels(), ['Auto Commander: OFF', 'Settings']);
     assert.equal(game.decisions(), 1);
   }
+});
+
+test('the player keeps a selected, grouped or recently ordered MCV', () => {
+  const mcv = { selected: true, group: -1 };
+  const game = match(null, true, mcv);
+  game.click('Auto Commander: OFF');
+  assert.deepEqual(game.orders, []);
+  mcv.selected = false;
+  mcv.group = 0;
+  game.advance(16);
+  assert.deepEqual(game.orders, []);
+  mcv.group = -1;
+  game.manualOrder();
+  game.advance(451);
+  assert.deepEqual(game.orders, []);
+  game.advance(466);
+  assert.deepEqual(game.orders, [[466, 6]]); // DeployMcv
+  game.click('Auto Commander: ON');
+  game.advance(600);
+  assert.equal(game.orders.length, 1);
 });
