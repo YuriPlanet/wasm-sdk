@@ -19,6 +19,8 @@ function match(saved, allowed = true, actor = null) {
   let frame = 1;
   let seconds = 0, lastFlush = -Infinity, disk = saved;
   const orders = [];
+  const cursor = (6n << 48n) | 3n;
+  const mapCaptureRequests = [];
   const unit = 23n, type = (1n << 48n) | 5n;
   const weapon = 31n, weaponType = (7n << 48n) | 6n, target = 49n, owner = 2n, cell = 450n;
   const text = (str, out, cap, length) => {
@@ -126,6 +128,10 @@ function match(saved, allowed = true, actor = null) {
       return 0;
     },
     client_set(id, key, value) {
+      if (id === cursor && key === prop.captureMapClick) {
+        mapCaptureRequests.push(value);
+        return 3; // Refused for player co-pilots
+      }
       nodes.get(id)[key] = value;
       return 0;
     },
@@ -162,6 +168,7 @@ function match(saved, allowed = true, actor = null) {
   render();
   return {
     orders,
+    mapCaptureRequests,
     advance(tick) { frame = tick; render(); },
     manualOrder(command = 0) { this.event(1016, command); },
     event(kind, command, reason = 0) {
@@ -211,7 +218,6 @@ test('closing Settings leaves only the two small buttons above the lower-left co
     for (const node of controls) {
       assert.equal(node[prop.hold], 6n); // Bottom left
       assert.equal(node[prop.clickable], 1n);
-      assert.ok(!node[prop.captureMapClick]);
     }
     assert.deepEqual(controls.map(node => [
       node[prop.x], node[prop.y], node[prop.width], node[prop.height],
@@ -222,8 +228,10 @@ test('closing Settings leaves only the two small buttons above the lower-left co
   assert.equal(game.visibleNodes().filter(node => node[prop.clickable]).length, 6);
   game.click('Close');
   compact();
+  game.click('Auto Commander: OFF');
   game.availability({ allowed: false });
   assert.deepEqual(game.visibleNodes(), []);
+  assert.deepEqual(game.mapCaptureRequests, []);
 });
 
 test('all task switches work, persist, and leave the next match under manual control', () => {
