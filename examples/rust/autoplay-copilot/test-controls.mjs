@@ -9,8 +9,9 @@ const wasm = new WebAssembly.Module(readFileSync(
 ));
 const [delivery] = WebAssembly.Module.customSections(wasm, 'vera.delivery');
 const offset = new DataView(delivery).getUint32(1, true);
-const prop = { defeated: 87, enabled: 101, label: 151, visible: 156, dismissable: 157,
-  viewer: 170, spectator: 171, automation: 227 };
+const prop = { x: 6, y: 7, defeated: 87, height: 93, enabled: 101, label: 151, width: 153,
+  hold: 154, visible: 156, dismissable: 157, clickable: 158, viewer: 170, spectator: 171,
+  captureMapClick: 172, automation: 227 };
 
 function match(saved, allowed = true, actor = null) {
   const nodes = new Map();
@@ -107,13 +108,17 @@ function match(saved, allowed = true, actor = null) {
       memory().setBigInt64(out, values[key], true);
       return 0;
     },
-    client_node_create(kind, parent, ptr, count, out) {
+    client_node_create(kind, parent, ptr, byteLength, out) {
       const node = { kind, parent };
-      for (let i = 0; i < count; i++) {
-        const key = memory().getInt32(ptr + 16 * i, true);
+      // Each PropValue occupies 16 bytes. Only read this node's initial properties.
+      const init = new DataView(guest.memory.buffer, ptr, byteLength);
+      assert.equal(byteLength % 16, 0);
+      for (let i = 0; i < byteLength; i += 16) {
+        const key = init.getInt32(i, true);
+        assert.equal(init.getInt32(i + 4, true), 0); // Reserved
         // Player co-pilots cannot request dismissal on an outside click.
         if (key === prop.dismissable) return 3;
-        node[key] = memory().getBigInt64(ptr + 16 * i + 8, true);
+        node[key] = init.getBigInt64(i + 8, true);
       }
       const id = BigInt(nodes.size + 1);
       nodes.set(id, node);
@@ -174,6 +179,7 @@ function match(saved, allowed = true, actor = null) {
       guest.client_on_events(offset, 1);
     },
     labels: () => buttons().map(([, node]) => node[prop.label]),
+    visibleNodes: () => [...nodes.values()].filter(visible),
     saved: () => disk,
     onExit: () => saved, // Normal match cleanup flushes pending writes.
     elapse(dt) {
@@ -196,6 +202,29 @@ function match(saved, allowed = true, actor = null) {
     },
   };
 }
+
+test('closing Settings leaves only the two small buttons above the lower-left command bar', () => {
+  const game = match();
+  const compact = () => {
+    const controls = game.visibleNodes();
+    assert.deepEqual(controls.map(node => node[prop.label]), ['Auto Commander: OFF', 'Settings']);
+    for (const node of controls) {
+      assert.equal(node[prop.hold], 6n); // Bottom left
+      assert.equal(node[prop.clickable], 1n);
+      assert.ok(!node[prop.captureMapClick]);
+    }
+    assert.deepEqual(controls.map(node => [
+      node[prop.x], node[prop.y], node[prop.width], node[prop.height],
+    ]), [[10n, 40n, 148n, 22n], [161n, 40n, 68n, 22n]]);
+  };
+  compact();
+  game.click('Settings');
+  assert.equal(game.visibleNodes().filter(node => node[prop.clickable]).length, 6);
+  game.click('Close');
+  compact();
+  game.availability({ allowed: false });
+  assert.deepEqual(game.visibleNodes(), []);
+});
 
 test('all task switches work, persist, and leave the next match under manual control', () => {
   const game = match();
