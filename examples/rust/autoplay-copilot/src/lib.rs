@@ -9,13 +9,15 @@
 //! discovery (RFC 0.6.6), and `client::budget_left()` throttling (RFC 0.6.3).
 #![no_std]
 
+mod harvest;
+
 use core::cell::UnsafeCell;
 
 use vera20k_sdk::client;
 use vera20k_sdk::client::prelude::*;
 use vera20k_sdk::{Category, Command, Event, Find, Mission, Op, Order, Relation};
 
-/// Persistent storage key for user settings (`[version, flags]`).
+/// Persistent settings use a version, task flags and an optional trailing edit marker.
 const PREFS_KEY: &str = "prefs";
 const PREFS_VERSION: u8 = 3;
 
@@ -24,16 +26,12 @@ const FLAG_BASE: u8 = 1 << 1;
 const FLAG_TRAIN: u8 = 1 << 2;
 const FLAG_COMBAT: u8 = 1 << 3;
 const FLAG_SUPERWEAPON: u8 = 1 << 4;
-const DEFAULT_FLAGS: u8 =
-    FLAG_MASTER | FLAG_BASE | FLAG_TRAIN | FLAG_COMBAT | FLAG_SUPERWEAPON;
+const TASK_FLAGS: u8 = FLAG_BASE | FLAG_TRAIN | FLAG_COMBAT | FLAG_SUPERWEAPON;
 
 /// Idle combat units required before launching a coordinated attack wave.
 const ATTACK_WAVE_SIZE: usize = 6;
 /// Frames to leave manually commanded units untouched (30s at 15 FPS).
 const MANUAL_HOLD_FRAMES: i32 = 450;
-
-const HOTKEY_NAME: &str = "AutoPlayToggle";
-const HOTKEY_CHORD: &str = "Ctrl+Shift+A";
 
 /// Minimum simulation frames between automated decision cycles (~1 second at 15 FPS).
 const DECISION_INTERVAL: i32 = 15;
@@ -53,7 +51,7 @@ const KIND_AIRCRAFT: i64 = 5;
 const MAX_TYPES: usize = 192;
 const MAX_BAD_CELLS: usize = 24;
 const MAX_MANUAL_HOLDS: usize = 256;
-const MAX_REPAIR_TRACK: usize = 32;
+const MAX_REPAIR_TRACK: usize = 256;
 
 // ------------------------------------------------------------ Single-threaded state
 
@@ -131,29 +129,22 @@ impl TimedHandle {
 }
 
 #[derive(Clone, Copy)]
-struct TrackedRepair {
-    handle: i64,
-    last_hp: i32,
-    toggled_frame: i32,
-}
-
-impl TrackedRepair {
-    const EMPTY: Self = Self {
-        handle: NO_HANDLE,
-        last_hp: 0,
-        toggled_frame: 0,
-    };
+struct Repair {
+    building: i64,
+    pending: bool,
 }
 
 struct CopilotState {
     flags: u8,
     settings_open: bool,
-    just_dismissed: bool,
-    hotkey_id: i32,
+    prefs_dirty: bool,
+    write_wait: f32,
     last_sim_frame: i32,
     backoff_until: i32,
     last_deploy_frame: i32,
     last_attack_frame: i32,
+    next_storm_frame: i32,
+    harvest_orders: harvest::HarvestOrders,
     last_place_cell: i64,
     base_cell: i64,
     train_cycle: u32,
@@ -162,20 +153,24 @@ struct CopilotState {
     types: [TypeInfo; MAX_TYPES],
     bad_cells: [TimedHandle; MAX_BAD_CELLS],
     manual_holds: [TimedHandle; MAX_MANUAL_HOLDS],
-    repairs: [TrackedRepair; MAX_REPAIR_TRACK],
+    repairs: [Repair; MAX_REPAIR_TRACK],
+    repair_count: usize,
+    repair_candidate: i64,
 }
 
 impl CopilotState {
     const fn new() -> Self {
         Self {
-            flags: DEFAULT_FLAGS,
+            flags: TASK_FLAGS,
             settings_open: false,
-            just_dismissed: false,
-            hotkey_id: -1,
+            prefs_dirty: false,
+            write_wait: 0.0,
             last_sim_frame: -DECISION_INTERVAL,
             backoff_until: 0,
             last_deploy_frame: -120,
             last_attack_frame: 0,
+            next_storm_frame: 0,
+            harvest_orders: harvest::HarvestOrders::new(),
             last_place_cell: NO_HANDLE,
             base_cell: NO_HANDLE,
             train_cycle: 0,
@@ -184,7 +179,12 @@ impl CopilotState {
             types: [TypeInfo::EMPTY; MAX_TYPES],
             bad_cells: [TimedHandle::EMPTY; MAX_BAD_CELLS],
             manual_holds: [TimedHandle::EMPTY; MAX_MANUAL_HOLDS],
-            repairs: [TrackedRepair::EMPTY; MAX_REPAIR_TRACK],
+            repairs: [Repair {
+                building: NO_HANDLE,
+                pending: false,
+            }; MAX_REPAIR_TRACK],
+            repair_count: 0,
+            repair_candidate: NO_HANDLE,
         }
     }
 
@@ -212,9 +212,19 @@ impl CopilotState {
         self.has_flag(FLAG_SUPERWEAPON)
     }
 
-    fn save_prefs(&self) {
-        let data = [PREFS_VERSION, self.flags];
-        let _ = Storage::write(PREFS_KEY, &data);
+    fn finish_prefs(&mut self, dt: f32) {
+        if self.prefs_dirty {
+            self.prefs_dirty = false;
+            self.write_wait = 1.1;
+        } else if self.write_wait > 0.0 {
+            self.write_wait -= dt;
+            if self.write_wait <= 0.0 {
+                // The host flushes at most once a second and skips identical writes.
+                // Drop the edit marker once a burst of clicks has settled.
+                let data = [PREFS_VERSION, self.flags & !FLAG_MASTER];
+                let _ = Storage::write(PREFS_KEY, &data);
+            }
+        }
     }
 
     fn load_prefs(&mut self) {
@@ -223,7 +233,7 @@ impl CopilotState {
             return;
         };
         if bytes.len() >= 2 && bytes[0] == PREFS_VERSION {
-            self.flags = bytes[1] & DEFAULT_FLAGS;
+            self.flags = bytes[1] & TASK_FLAGS;
         } else if bytes.len() >= 4 && bytes[0] == 2 {
             // Migrate v2 9-bit toggle layout into the simplified 4-toggle layout.
             let old = u16::from(bytes[1]) | (u16::from(bytes[2]) << 8);
@@ -320,57 +330,28 @@ impl CopilotState {
         upsert_timed(&mut self.manual_holds, unit, until_frame);
     }
 
-    fn needs_repair_toggle(&mut self, bld: i64, hp_pct: i32, now: i32) -> bool {
-        let mut i = 0;
-        while i < MAX_REPAIR_TRACK {
-            if self.repairs[i].handle == bld {
-                if hp_pct >= 98 {
-                    self.repairs[i] = TrackedRepair::EMPTY;
-                    return false;
-                }
-                if hp_pct > self.repairs[i].last_hp {
-                    self.repairs[i].last_hp = hp_pct;
-                    self.repairs[i].toggled_frame = now;
-                    return false;
-                }
-                if now.saturating_sub(self.repairs[i].toggled_frame) < 180 {
-                    return false;
-                }
-                return hp_pct < 65;
-            }
-            i += 1;
-        }
-        hp_pct > 0 && hp_pct < 65
+    // The repair order toggles the wrench. Once either the
+    // player or this co-pilot uses the wrench, leave it alone until full health.
+    fn repair_slot(&self, building: i64) -> Option<usize> {
+        self.repairs[..self.repair_count]
+            .iter()
+            .position(|repair| repair.building == building)
     }
 
-    fn mark_repair_toggled(&mut self, bld: i64, hp_pct: i32, now: i32) {
-        if bld == NO_HANDLE {
-            return;
+    fn hold_repair(&mut self, building: i64, pending: bool) {
+        if let Some(slot) = self.repair_slot(building) {
+            self.repairs[slot].pending &= pending;
+        } else if self.repair_count < MAX_REPAIR_TRACK {
+            self.repairs[self.repair_count] = Repair { building, pending };
+            self.repair_count += 1;
         }
-        let mut slot = 0usize;
-        let mut oldest = i32::MAX;
-        let mut i = 0;
-        while i < MAX_REPAIR_TRACK {
-            if self.repairs[i].handle == bld {
-                self.repairs[i].last_hp = hp_pct;
-                self.repairs[i].toggled_frame = now;
-                return;
-            }
-            if self.repairs[i].handle == NO_HANDLE {
-                slot = i;
-                break;
-            }
-            if self.repairs[i].toggled_frame < oldest {
-                oldest = self.repairs[i].toggled_frame;
-                slot = i;
-            }
-            i += 1;
+    }
+
+    fn release_repair(&mut self, building: i64) {
+        if let Some(slot) = self.repair_slot(building) {
+            self.repair_count -= 1;
+            self.repairs[slot] = self.repairs[self.repair_count];
         }
-        self.repairs[slot] = TrackedRepair {
-            handle: bld,
-            last_hp: hp_pct,
-            toggled_frame: now,
-        };
     }
 }
 
@@ -404,7 +385,6 @@ static STATE: CellState<CopilotState> = CellState::new(CopilotState::new());
 static BTN_MASTER: NodeSlot = NodeSlot::new();
 static BTN_SETTINGS: NodeSlot = NodeSlot::new();
 static PANEL_SETTINGS: NodeSlot = NodeSlot::new();
-static LBL_TITLE: NodeSlot = NodeSlot::new();
 static BTN_BASE: NodeSlot = NodeSlot::new();
 static BTN_TRAIN: NodeSlot = NodeSlot::new();
 static BTN_COMBAT: NodeSlot = NodeSlot::new();
@@ -539,7 +519,8 @@ fn inspect_type(ty: TypeRef) -> TypeInfo {
                 }
                 if rule_yes(sec, "Refinery")
                     || rule_yes(sec, "ResourceDestination")
-                    || (eq_ignore_ascii_case(build_cat, "Resource") && rule_int(sec, "Storage", 0) > 0)
+                    || (eq_ignore_ascii_case(build_cat, "Resource")
+                        && rule_int(sec, "Storage", 0) > 0)
                 {
                     roles |= ROLE_REFINERY;
                 }
@@ -645,18 +626,27 @@ impl OrderCap {
 
 // ------------------------------------------------------------ HUD overlay & Settings UI
 
-const PANEL_ROW_W: i32 = 204;
+// Above the command bar, clear of notifications and the sidebar.
+const BOTTOM_LEFT: i64 = 6;
+const BAR_X: i64 = 10;
+const BAR_Y: i64 = 40;
+const BUTTON_HEIGHT: i64 = 22;
+const MASTER_WIDTH: i64 = 148;
+const GAP: i64 = 3;
+const PANEL_ROW_W: i32 = 156;
 const PANEL_ROW_H: i32 = 20;
 
-fn make_top_button(x: i32, y: i32, w: i32, h: i32) -> Option<Node> {
+fn make_bar_button(x: i64, width: i64) -> Option<Node> {
     let node = Ui::create_with(
         NodeKind::Button,
         Node(NO_HANDLE),
         &[
-            (Prop::X, i64::from(x)),
-            (Prop::Y, i64::from(y)),
-            (Prop::Width, i64::from(w)),
-            (Prop::Height, i64::from(h)),
+            (Prop::Hold, BOTTOM_LEFT),
+            (Prop::X, x),
+            (Prop::Y, BAR_Y),
+            (Prop::Width, width),
+            (Prop::Height, BUTTON_HEIGHT),
+            (Prop::Visible, 0),
         ],
     )
     .ok()?;
@@ -681,46 +671,36 @@ fn make_panel_button(parent: Node) -> Option<Node> {
 fn start() {
     let st = STATE.get_mut();
     st.load_prefs();
+    // Each match starts under manual control. Keep the individual task choices.
+    st.flags &= !FLAG_MASTER;
     st.settings_open = false;
-    st.just_dismissed = false;
     st.last_hud_key = u32::MAX;
 
-    let _ = Local::register_hotkey(HOTKEY_NAME, HOTKEY_CHORD);
-    st.hotkey_id = Hotkey::id(HOTKEY_NAME).unwrap_or(-1);
-
-    // Compact top-left strip clear of the top bar and radar (idempotent across catch-up).
+    // Reuse existing buttons after catch-up.
     if BTN_MASTER.get().is_none() {
-        if let Some(btn) = make_top_button(12, 42, 126, 22) {
+        if let Some(btn) = make_bar_button(BAR_X, MASTER_WIDTH) {
             BTN_MASTER.set(btn);
         }
     }
     if BTN_SETTINGS.get().is_none() {
-        if let Some(btn) = make_top_button(142, 42, 74, 22) {
+        if let Some(btn) = make_bar_button(BAR_X + MASTER_WIDTH + GAP, 68) {
             BTN_SETTINGS.set(btn);
         }
     }
+    // Player overlays cannot request outside-click dismissal. The Settings button closes the panel.
     if PANEL_SETTINGS.get().is_none() {
         if let Ok(panel) = Ui::create_with(
             NodeKind::Column,
             Node(NO_HANDLE),
             &[
-                (Prop::X, 12),
-                (Prop::Y, 68),
+                (Prop::Hold, BOTTOM_LEFT),
+                (Prop::X, BAR_X),
+                (Prop::Y, BAR_Y + BUTTON_HEIGHT + GAP),
                 (Prop::Gap, 0),
                 (Prop::Visible, 0),
-                (Prop::Dismissable, 1),
             ],
         ) {
             PANEL_SETTINGS.set(panel);
-            if let Ok(title) = Ui::create_with(
-                NodeKind::Text,
-                panel,
-                &[(Prop::Width, i64::from(PANEL_ROW_W)), (Prop::Height, 18)],
-            ) {
-                let _ = title.set_label("AutoPlay Settings");
-                let _ = title.set_clickable(true);
-                LBL_TITLE.set(title);
-            }
             for slot in [&BTN_BASE, &BTN_TRAIN, &BTN_COMBAT, &BTN_SUPERWEAPON] {
                 if let Some(btn) = make_panel_button(panel) {
                     slot.set(btn);
@@ -728,18 +708,15 @@ fn start() {
             }
         }
     }
-    client::log("autoplay-copilot: ready");
 }
 
-fn update_hud(st: &mut CopilotState, show: bool, allowed: bool) {
+fn update_hud(st: &mut CopilotState, show: bool) {
     if !show {
         st.settings_open = false;
+        st.flags &= !FLAG_MASTER;
     }
     let open = show && st.settings_open;
-    let key = (u32::from(show) << 10)
-        | (u32::from(allowed) << 9)
-        | (u32::from(open) << 8)
-        | u32::from(st.flags);
+    let key = (u32::from(show) << 9) | (u32::from(open) << 8) | u32::from(st.flags);
     if st.last_hud_key == key {
         return;
     }
@@ -749,15 +726,13 @@ fn update_hud(st: &mut CopilotState, show: bool, allowed: bool) {
     if !master.is_none() {
         let _ = master.set_visible(show);
         if show {
-            let label = if !allowed {
-                "AutoPlay: LOCKED"
-            } else if st.master_on() {
-                "AutoPlay: ON"
+            let label = if st.master_on() {
+                "Auto Commander: ON"
             } else {
-                "AutoPlay: OFF"
+                "Auto Commander: OFF"
             };
             let _ = master.set_label(label);
-            let _ = master.set_enabled(allowed);
+            let _ = master.set_enabled(true);
         }
     }
     let settings_btn = BTN_SETTINGS.get();
@@ -803,59 +778,39 @@ fn update_hud(st: &mut CopilotState, show: bool, allowed: bool) {
 
 // ------------------------------------------------------------ Events
 
-fn toggle_flag(st: &mut CopilotState, bit: u8, announce: bool) {
+fn toggle_task(st: &mut CopilotState, bit: u8) {
     st.flags ^= bit;
-    st.save_prefs();
-    if announce {
-        let _ = Local::show_message(
-            if st.master_on() {
-                "AutoPlay Co-pilot ON"
-            } else {
-                "AutoPlay Co-pilot OFF"
-            },
-            0,
-        );
+    if !st.has_flag(TASK_FLAGS) {
+        st.flags &= !FLAG_MASTER;
     }
-}
-
-fn on_dismiss(event: &ClientEventRecord) {
-    let st = STATE.get_mut();
-    if event.node() == PANEL_SETTINGS.get() {
-        st.settings_open = false;
-        st.just_dismissed = true;
-    }
+    // Send every change immediately so even a match ending now can save it.
+    let data = [PREFS_VERSION, st.flags & !FLAG_MASTER, 1];
+    st.prefs_dirty = Storage::write(PREFS_KEY, &data).is_ok();
 }
 
 fn on_click(event: &ClientEventRecord) {
     let st = STATE.get_mut();
     let node = event.node();
-    if node == BTN_MASTER.get() {
-        toggle_flag(st, FLAG_MASTER, true);
-    } else if node == BTN_SETTINGS.get() {
-        if st.just_dismissed {
-            st.just_dismissed = false;
-        } else {
-            st.settings_open = !st.settings_open;
-        }
-    } else if node == BTN_BASE.get() {
-        toggle_flag(st, FLAG_BASE, false);
-    } else if node == BTN_TRAIN.get() {
-        toggle_flag(st, FLAG_TRAIN, false);
-    } else if node == BTN_COMBAT.get() {
-        toggle_flag(st, FLAG_COMBAT, false);
-    } else if node == BTN_SUPERWEAPON.get() {
-        toggle_flag(st, FLAG_SUPERWEAPON, false);
+    if node.is_none() {
+        return;
     }
-}
-
-fn on_hotkey(event: &ClientEventRecord) {
-    let st = STATE.get_mut();
-    if st.hotkey_id >= 0 && event.id == st.hotkey_id {
-        if client::get(Global, Prop::AutomationAllowed) != Ok(1) {
-            let _ = Local::show_message("AutoPlay Co-pilot LOCKED (Allow automation is off)", 0);
-            return;
+    if node == BTN_MASTER.get() {
+        if st.has_flag(TASK_FLAGS) {
+            st.flags ^= FLAG_MASTER;
+        } else {
+            // Let the player choose a task before starting.
+            st.settings_open = true;
         }
-        toggle_flag(st, FLAG_MASTER, true);
+    } else if node == BTN_SETTINGS.get() {
+        st.settings_open = !st.settings_open;
+    } else if node == BTN_BASE.get() {
+        toggle_task(st, FLAG_BASE);
+    } else if node == BTN_TRAIN.get() {
+        toggle_task(st, FLAG_TRAIN);
+    } else if node == BTN_COMBAT.get() {
+        toggle_task(st, FLAG_COMBAT);
+    } else if node == BTN_SUPERWEAPON.get() {
+        toggle_task(st, FLAG_SUPERWEAPON);
     }
 }
 
@@ -871,15 +826,31 @@ fn on_sim_event(event: &ClientEventRecord) {
     let now = client::frame();
 
     // Respect human commands: leave any manually ordered unit alone for 30 seconds.
-    if sim.kind == Event::COMMANDED
-        && CommandIssuer::from_id(sim.id) == Some(CommandIssuer::Player)
-        && sim.subject != NO_HANDLE
-    {
-        st.hold_manual(sim.subject, now.saturating_add(MANUAL_HOLD_FRAMES));
+    if sim.kind == Event::COMMANDED && sim.subject != NO_HANDLE {
+        if sim.value == Command::ToggleRepair as i64 {
+            st.hold_repair(sim.subject, false);
+        }
+        if CommandIssuer::from_id(sim.id) == Some(CommandIssuer::Player) {
+            st.hold_manual(sim.subject, now.saturating_add(MANUAL_HOLD_FRAMES));
+        }
         return;
     }
 
+    if sim.kind == Event::KILLED {
+        st.release_repair(sim.subject);
+    }
+
     if sim.kind == Event::ORDER_REFUSED {
+        // An accepted order can still be dropped from a full command queue.
+        // Only undo a pending request. A player's wrench choice takes priority.
+        if sim.value == Command::ToggleRepair as i64
+            && st
+                .repair_slot(sim.subject)
+                .is_some_and(|slot| st.repairs[slot].pending)
+        {
+            st.release_repair(sim.subject);
+            st.repair_candidate = NO_HANDLE;
+        }
         if sim.value2 == RefuseReason::RATE_LIMITED {
             st.backoff_until = now.saturating_add(30);
         } else if sim.value == Command::PlaceReadyBuilding as i64
@@ -919,23 +890,23 @@ fn unit_is_free_for_copilot(st: &CopilotState, unit: Techno, now: i32) -> bool {
     if st.is_manually_held(unit.0, now) {
         return false;
     }
-    // Control groups belong strictly to the player.
-    client::get(unit, Prop::ControlGroup).unwrap_or(-1) < 0
+    // A selection reserves the unit even before the player gives an order.
+    // If the host cannot confirm both facts, leave control with the player.
+    client::get(unit, Prop::Selected) == Ok(0) && client::get(unit, Prop::ControlGroup) == Ok(-1)
 }
 
-fn render(_dt: f32, _alpha: f32) {
+fn render(dt: f32, _alpha: f32) {
     let me = Client::viewer();
-    let show = !me.is_none() && !Client::is_spectator();
-    let allowed = show && client::get(Global, Prop::AutomationAllowed) == Ok(1);
+    let allowed = !me.is_none()
+        && !Client::is_spectator()
+        && client::get(Global, Prop::AutomationAllowed) == Ok(1)
+        && client::get(me, Prop::IsDefeated) == Ok(0);
 
     let st = STATE.get_mut();
-    st.just_dismissed = false;
-    update_hud(st, show, allowed);
+    st.finish_prefs(dt);
+    update_hud(st, allowed);
 
     if !allowed || !st.master_on() {
-        return;
-    }
-    if client::get(me, Prop::IsDefeated).unwrap_or(1) != 0 {
         return;
     }
     let now = client::frame();
@@ -954,7 +925,6 @@ fn render(_dt: f32, _alpha: f32) {
     let mut mcv = Techno(NO_HANDLE);
     let mut yard_cell = Cell(NO_HANDLE);
     let mut damaged_building = Techno(NO_HANDLE);
-    let mut damaged_hp = 100i32;
     let mut idle_harv = Techno(NO_HANDLE);
     let mut free_combat = [Techno(NO_HANDLE); 32];
     let mut free_combat_len = 0usize;
@@ -1018,17 +988,20 @@ fn render(_dt: f32, _alpha: f32) {
                 if info.has(ROLE_SUPERWEAPON) {
                     counts.superweapons += 1;
                 }
-                if st.base_on() && !info.has(ROLE_WALL_OR_GATE) {
+                if (st.base_on() || st.repair_count > 0) && !info.has(ROLE_WALL_OR_GATE) {
                     let hp = client::get(unit, Prop::Health).unwrap_or(0);
                     let max_hp = i64::from(info.strength);
-                    if max_hp > 0 && hp > 0 {
-                        let hp_pct = ((hp * 100) / max_hp).clamp(0, 100) as i32;
-                        if st.needs_repair_toggle(raw, hp_pct, now)
-                            && damaged_building.0 == NO_HANDLE
-                        {
-                            damaged_building = unit;
-                            damaged_hp = hp_pct;
-                        }
+                    if max_hp > 0 && hp >= max_hp {
+                        st.release_repair(raw);
+                    } else if st.base_on()
+                        && hp > 0
+                        && hp * 100 < max_hp * 65
+                        && damaged_building.0 == NO_HANDLE
+                        && st.repair_count < MAX_REPAIR_TRACK
+                        && st.repair_slot(raw).is_none()
+                        && unit_is_free_for_copilot(st, unit, now)
+                    {
+                        damaged_building = unit;
                     }
                 }
             } else if info.category == Category::Vehicle as i8 {
@@ -1039,7 +1012,8 @@ fn render(_dt: f32, _alpha: f32) {
                     if info.has(ROLE_REFINERY) {
                         counts.refineries += 1;
                     }
-                    if idle_harv.0 == NO_HANDLE
+                    if st.base_on()
+                        && st.harvest_orders.prefer(raw, idle_harv.0, now)
                         && unit_is_free_for_copilot(st, unit, now)
                         && is_idle(unit)
                     {
@@ -1047,7 +1021,8 @@ fn render(_dt: f32, _alpha: f32) {
                     }
                 } else if info.has(ROLE_COMBAT) {
                     counts.vehicles += 1;
-                    if free_combat_len < free_combat.len() && unit_is_free_for_copilot(st, unit, now)
+                    if free_combat_len < free_combat.len()
+                        && unit_is_free_for_copilot(st, unit, now)
                     {
                         free_combat[free_combat_len] = unit;
                         free_combat_len += 1;
@@ -1056,7 +1031,8 @@ fn render(_dt: f32, _alpha: f32) {
             } else if info.category == Category::Infantry as i8 {
                 if info.has(ROLE_COMBAT) {
                     counts.infantry += 1;
-                    if free_combat_len < free_combat.len() && unit_is_free_for_copilot(st, unit, now)
+                    if free_combat_len < free_combat.len()
+                        && unit_is_free_for_copilot(st, unit, now)
                     {
                         free_combat[free_combat_len] = unit;
                         free_combat_len += 1;
@@ -1098,15 +1074,26 @@ fn render(_dt: f32, _alpha: f32) {
         }
     }
 
-    if st.base_on() && damaged_building.0 != NO_HANDLE && money >= 400 && orders.left > 0 {
-        if orders.send(&Order::toggle_repair(&[damaged_building])) {
-            st.mark_repair_toggled(damaged_building.0, damaged_hp, now);
-        }
+    // Give the game's own Auto Repair or a player click one decision cycle to arrive first.
+    if damaged_building.0 != NO_HANDLE
+        && st.repair_candidate == damaged_building.0
+        && money >= 400
+        && orders.send(&Order::toggle_repair(&[damaged_building]))
+    {
+        st.hold_repair(damaged_building.0, true);
     }
+    st.repair_candidate = damaged_building.0;
 
-    if st.base_on() && idle_harv.0 != NO_HANDLE && base.0 != NO_HANDLE && orders.left > 0 {
-        if let Some(ore_cell) = find_nearest_ore(me, base) {
-            orders.send(&Order::harvest(&[idle_harv], ore_cell));
+    if idle_harv.0 != NO_HANDLE && counts.refineries > 0 && orders.left > 0 {
+        let avoid = st.harvest_orders.begin_search(idle_harv.0, now);
+        let ore = client::get(idle_harv, Prop::Cell)
+            .ok()
+            .filter(|&cell| cell != NO_HANDLE)
+            .and_then(|cell| find_nearest_ore(me, Cell(cell), avoid));
+        if let Some(cell) = ore {
+            if orders.send(&Order::harvest(&[idle_harv], cell)) {
+                st.harvest_orders.sent(idle_harv.0, cell.0, now);
+            }
         }
     }
 
@@ -1115,10 +1102,7 @@ fn render(_dt: f32, _alpha: f32) {
     }
 
     // 3. Discover currently buildable types once if production is enabled and we have capacity.
-    if (st.base_on() || st.train_on())
-        && orders.left > 0
-        && client::budget_left() >= BUDGET_GUARD
-    {
+    if (st.base_on() || st.train_on()) && orders.left > 0 && client::budget_left() >= BUDGET_GUARD {
         let mut buildable = [TypeInfo::EMPTY; 48];
         let mut b_len = 0usize;
         let mut tfind = Find::types(TypeRef::any(NameKind::TechnoType))
@@ -1194,7 +1178,7 @@ fn render(_dt: f32, _alpha: f32) {
         && orders.left > 0
         && client::budget_left() >= BUDGET_GUARD
     {
-        fire_ready_superweapons(me, &mut orders);
+        fire_ready_superweapons(st, me, now, &mut orders);
     }
 }
 
@@ -1507,27 +1491,41 @@ fn pick_combat_unit(
     Some(candidates[(cycle as usize) % count])
 }
 
-fn is_offensive_strike_sw(sw_ty: TypeRef) -> bool {
+fn offensive_strike(sw_ty: TypeRef) -> Option<(Category, i32)> {
     let mut name_buf = [0u8; 48];
     let Ok(sec) = client::name_of(NameKind::SuperWeapon, sw_ty.id(), &mut name_buf) else {
-        return false;
+        return None;
     };
     let mut kind_buf = [0u8; 32];
     let Ok(kind) = client::rules_get(sec, "Type", &mut kind_buf) else {
-        return false;
+        return None;
     };
     let t = kind.trim();
-    eq_ignore_ascii_case(t, "MultiMissile")
-        || eq_ignore_ascii_case(t, "LightningStorm")
-        || eq_ignore_ascii_case(t, "PsychicDominator")
-        || eq_ignore_ascii_case(t, "GeneticMutator")
+    if eq_ignore_ascii_case(t, "LightningStorm") {
+        // A fast recharge can finish during the countdown or the storm itself.
+        if client::get(Global, Prop::IonStormActive) == Ok(1) {
+            return None;
+        }
+        let warning = rule_int("General", "LightningDeferment", 250).max(0);
+        let duration = rule_int("General", "LightningStormDuration", 180).max(0);
+        let delay = warning
+            .saturating_add(duration)
+            .saturating_add(DECISION_INTERVAL);
+        return Some((Category::Building, delay));
+    }
+    if eq_ignore_ascii_case(t, "GeneticConverter") || eq_ignore_ascii_case(t, "GeneticMutator") {
+        return Some((Category::Infantry, 0));
+    }
+    (eq_ignore_ascii_case(t, "MultiMissile") || eq_ignore_ascii_case(t, "PsychicDominator"))
+        .then_some((Category::Building, 0))
 }
 
-fn find_nearest_ore(me: House, base: Cell) -> Option<Cell> {
-    let mut find = Find::cells()
-        .near(base, 24 * 256)
-        .seen_by(me)
-        .where_prop(Prop::Ore, Op::Gt, 0);
+fn find_nearest_ore(me: House, origin: Cell, avoid: Option<i64>) -> Option<Cell> {
+    let mut find =
+        Find::cells()
+            .near(origin, 24 * 256)
+            .seen_by(me)
+            .where_prop(Prop::Ore, Op::Gt, 0);
     let mut page = [NO_HANDLE; 32];
     let mut after = 0;
     let mut best = NO_HANDLE;
@@ -1540,9 +1538,12 @@ fn find_nearest_ore(me: House, base: Cell) -> Option<Cell> {
             break;
         };
         for &raw in &page[..count] {
+            if Some(raw) == avoid {
+                continue;
+            }
             let c = Cell(raw);
-            let dx = i64::from(c.x()) - i64::from(base.x());
-            let dy = i64::from(c.y()) - i64::from(base.y());
+            let dx = i64::from(c.x()) - i64::from(origin.x());
+            let dy = i64::from(c.y()) - i64::from(origin.y());
             let d2 = dx * dx + dy * dy;
             if d2 < best_d2 {
                 best_d2 = d2;
@@ -1564,16 +1565,15 @@ fn find_nearest_ore(me: House, base: Cell) -> Option<Cell> {
 fn find_visible_enemy(
     me: House,
     near: Option<(Cell, i32)>,
-    buildings_only: bool,
+    category: Option<Category>,
 ) -> Option<(Techno, Cell)> {
     let mut find = Find::objects()
         .seen_by(me)
         .where_prop(Prop::OnMap, Op::Eq, 1)
-        .where_prop(Prop::Visible, Op::Eq, 1)
-        .where_prop(Prop::HealthPercent, Op::Gt, 0)
-        .where_prop(Prop::Relation, Op::Eq, Relation::Enemy as i64);
-    if buildings_only {
-        find = find.where_prop(Prop::Category, Op::Eq, Category::Building as i64);
+        .where_prop(Prop::Owner, Op::Ne, me.0)
+        .where_prop(Prop::HealthPercent, Op::Gt, 0);
+    if let Some(category) = category {
+        find = find.where_prop(Prop::Category, Op::Eq, category as i64);
     }
     if let Some((center, radius)) = near {
         find = find.near(center, radius);
@@ -1589,6 +1589,16 @@ fn find_visible_enemy(
         };
         for &raw in &page[..count] {
             let obj = Techno(raw);
+            // Client queries already return only objects in sight. On 0.5.4
+            // Relation is available on the displayed owner.
+            let Ok(owner) = client::get(obj, Prop::Owner) else {
+                continue;
+            };
+            if owner == NO_HANDLE
+                || client::get(House(owner), Prop::Relation) != Ok(Relation::Enemy as i64)
+            {
+                continue;
+            }
             let Ok(c) = client::get(obj, Prop::Cell) else {
                 continue;
             };
@@ -1627,7 +1637,7 @@ fn run_combat(
 
     // Defense scramble with idle defenders if a visible enemy approaches our base.
     if base.0 != NO_HANDLE && idle_len > 0 {
-        if let Some((threat, _)) = find_visible_enemy(me, Some((base, 16 * 256)), false) {
+        if let Some((threat, _)) = find_visible_enemy(me, Some((base, 16 * 256)), None) {
             let take = idle_len.min(12);
             orders.send(&Order::attack(&idle[..take], threat));
             return;
@@ -1638,8 +1648,8 @@ fn run_combat(
     if idle_len < ATTACK_WAVE_SIZE || now.saturating_sub(st.last_attack_frame) < 225 {
         return;
     }
-    let target = find_visible_enemy(me, None, true)
-        .or_else(|| find_visible_enemy(me, None, false));
+    let target = find_visible_enemy(me, None, Some(Category::Building))
+        .or_else(|| find_visible_enemy(me, None, None));
     if let Some((_, target_cell)) = target {
         if orders.send(&Order::attack_move(&idle[..idle_len], target_cell)) {
             st.last_attack_frame = now;
@@ -1647,10 +1657,7 @@ fn run_combat(
     }
 }
 
-fn fire_ready_superweapons(me: House, orders: &mut OrderCap) {
-    let Some((_, target_cell)) = find_visible_enemy(me, None, true) else {
-        return;
-    };
+fn fire_ready_superweapons(st: &mut CopilotState, me: House, now: i32, orders: &mut OrderCap) {
     let mut find = Find::super_weapons()
         .owned_by(me)
         .where_prop(Prop::Ready, Op::Eq, 1);
@@ -1664,8 +1671,20 @@ fn fire_ready_superweapons(me: House, orders: &mut OrderCap) {
         }
         if let Ok(ty_raw) = client::get(Techno(raw), Prop::Type) {
             let ty = TypeRef(ty_raw);
-            if ty_raw != NO_HANDLE && is_offensive_strike_sw(ty) {
-                orders.send(&Order::launch_super_weapon(ty, target_cell));
+            if ty_raw == NO_HANDLE {
+                continue;
+            }
+            let Some((category, delay)) = offensive_strike(ty) else {
+                continue;
+            };
+            if delay > 0 && now < st.next_storm_frame {
+                continue;
+            }
+            let Some((_, target_cell)) = find_visible_enemy(me, None, Some(category)) else {
+                continue;
+            };
+            if orders.send(&Order::launch_super_weapon(ty, target_cell)) && delay > 0 {
+                st.next_storm_frame = now.saturating_add(delay);
             }
         }
     }
@@ -1675,7 +1694,5 @@ vera20k_sdk::on_start!(start);
 vera20k_sdk::on_render!(render);
 vera20k_sdk::on_client_event!(
     ClientEvent::Click => on_click,
-    ClientEvent::Dismiss => on_dismiss,
-    ClientEvent::Hotkey => on_hotkey,
     ClientEvent::SimEvent => on_sim_event,
 );

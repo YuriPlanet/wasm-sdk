@@ -149,7 +149,7 @@ dotnet build examples/csharp/seat-bot/Mod.slnx -c Release
 | 击杀星级 | 在单位上方显示击杀数和等级，每击杀两个目标升一级，最高 10 级。 | [TypeScript](examples/typescript/kill-stars) · [C#](examples/csharp/kill-stars) |
 | 佣兵点兵场 | 招募佣兵，合并三个相同的单位，迎战一波波敌军。 | [Rust](examples/rust/muster-field) · [TypeScript](examples/typescript/muster-field) · [C#](examples/csharp/muster-field) |
 | AutoPlay Bot | 根据当前规则判断能造哪些建筑、能训练哪些部队。 | [Rust](examples/rust/autoplay-bot) |
-| AutoPlay 副驾驶 | 可单独开启自动建设、训练或作战。已编队的单位仍由玩家控制。 | [Rust](examples/rust/autoplay-copilot) |
+| Auto Commander（AutoPlay 副驾驶） | 可单独开启自动建设、训练或作战。已编队的单位仍由玩家控制。 | [Rust](examples/rust/autoplay-copilot) |
 
 ## 测试
 
