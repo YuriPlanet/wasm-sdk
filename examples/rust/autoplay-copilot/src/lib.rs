@@ -643,18 +643,27 @@ impl OrderCap {
 
 // ------------------------------------------------------------ HUD overlay & Settings UI
 
-const PANEL_ROW_W: i32 = 204;
+// Above the command bar, clear of notifications and the sidebar.
+const BOTTOM_LEFT: i64 = 6;
+const BAR_X: i64 = 10;
+const BAR_Y: i64 = 40;
+const BUTTON_HEIGHT: i64 = 22;
+const MASTER_WIDTH: i64 = 148;
+const GAP: i64 = 3;
+const PANEL_ROW_W: i32 = 156;
 const PANEL_ROW_H: i32 = 20;
 
-fn make_top_button(x: i32, y: i32, w: i32, h: i32) -> Option<Node> {
+fn make_bar_button(x: i64, width: i64) -> Option<Node> {
     let node = Ui::create_with(
         NodeKind::Button,
         Node(NO_HANDLE),
         &[
-            (Prop::X, i64::from(x)),
-            (Prop::Y, i64::from(y)),
-            (Prop::Width, i64::from(w)),
-            (Prop::Height, i64::from(h)),
+            (Prop::Hold, BOTTOM_LEFT),
+            (Prop::X, x),
+            (Prop::Y, BAR_Y),
+            (Prop::Width, width),
+            (Prop::Height, BUTTON_HEIGHT),
+            (Prop::Visible, 0),
         ],
     )
     .ok()?;
@@ -684,14 +693,14 @@ fn start() {
     st.settings_open = false;
     st.last_hud_key = u32::MAX;
 
-    // Compact top-left strip clear of the top bar and radar (idempotent across catch-up).
+    // Reuse existing buttons after catch-up.
     if BTN_MASTER.get().is_none() {
-        if let Some(btn) = make_top_button(12, 42, 182, 22) {
+        if let Some(btn) = make_bar_button(BAR_X, MASTER_WIDTH) {
             BTN_MASTER.set(btn);
         }
     }
     if BTN_SETTINGS.get().is_none() {
-        if let Some(btn) = make_top_button(198, 42, 82, 22) {
+        if let Some(btn) = make_bar_button(BAR_X + MASTER_WIDTH + GAP, 68) {
             BTN_SETTINGS.set(btn);
         }
     }
@@ -701,8 +710,9 @@ fn start() {
             NodeKind::Column,
             Node(NO_HANDLE),
             &[
-                (Prop::X, 12),
-                (Prop::Y, 68),
+                (Prop::Hold, BOTTOM_LEFT),
+                (Prop::X, BAR_X),
+                (Prop::Y, BAR_Y + BUTTON_HEIGHT + GAP),
                 (Prop::Gap, 0),
                 (Prop::Visible, 0),
             ],
@@ -715,18 +725,15 @@ fn start() {
             }
         }
     }
-    client::log("autoplay-copilot: ready");
 }
 
-fn update_hud(st: &mut CopilotState, show: bool, allowed: bool) {
+fn update_hud(st: &mut CopilotState, show: bool) {
     if !show {
         st.settings_open = false;
+        st.flags &= !FLAG_MASTER;
     }
     let open = show && st.settings_open;
-    let key = (u32::from(show) << 10)
-        | (u32::from(allowed) << 9)
-        | (u32::from(open) << 8)
-        | u32::from(st.flags);
+    let key = (u32::from(show) << 9) | (u32::from(open) << 8) | u32::from(st.flags);
     if st.last_hud_key == key {
         return;
     }
@@ -736,15 +743,13 @@ fn update_hud(st: &mut CopilotState, show: bool, allowed: bool) {
     if !master.is_none() {
         let _ = master.set_visible(show);
         if show {
-            let label = if !allowed {
-                "Auto Commander: LOCKED"
-            } else if st.master_on() {
+            let label = if st.master_on() {
                 "Auto Commander: ON"
             } else {
                 "Auto Commander: OFF"
             };
             let _ = master.set_label(label);
-            let _ = master.set_enabled(allowed);
+            let _ = master.set_enabled(true);
         }
     }
     let settings_btn = BTN_SETTINGS.get();
@@ -790,36 +795,29 @@ fn update_hud(st: &mut CopilotState, show: bool, allowed: bool) {
 
 // ------------------------------------------------------------ Events
 
-fn toggle_flag(st: &mut CopilotState, bit: u8, announce: bool) {
+fn toggle_task(st: &mut CopilotState, bit: u8) {
     st.flags ^= bit;
     st.save_prefs();
-    if announce {
-        let _ = Local::show_message(
-            if st.master_on() {
-                "Auto Commander ON"
-            } else {
-                "Auto Commander OFF"
-            },
-            0,
-        );
-    }
 }
 
 fn on_click(event: &ClientEventRecord) {
     let st = STATE.get_mut();
     let node = event.node();
+    if node.is_none() {
+        return;
+    }
     if node == BTN_MASTER.get() {
-        toggle_flag(st, FLAG_MASTER, true);
+        st.flags ^= FLAG_MASTER;
     } else if node == BTN_SETTINGS.get() {
         st.settings_open = !st.settings_open;
     } else if node == BTN_BASE.get() {
-        toggle_flag(st, FLAG_BASE, false);
+        toggle_task(st, FLAG_BASE);
     } else if node == BTN_TRAIN.get() {
-        toggle_flag(st, FLAG_TRAIN, false);
+        toggle_task(st, FLAG_TRAIN);
     } else if node == BTN_COMBAT.get() {
-        toggle_flag(st, FLAG_COMBAT, false);
+        toggle_task(st, FLAG_COMBAT);
     } else if node == BTN_SUPERWEAPON.get() {
-        toggle_flag(st, FLAG_SUPERWEAPON, false);
+        toggle_task(st, FLAG_SUPERWEAPON);
     }
 }
 
@@ -889,16 +887,15 @@ fn unit_is_free_for_copilot(st: &CopilotState, unit: Techno, now: i32) -> bool {
 
 fn render(_dt: f32, _alpha: f32) {
     let me = Client::viewer();
-    let show = !me.is_none() && !Client::is_spectator();
-    let allowed = show && client::get(Global, Prop::AutomationAllowed) == Ok(1);
+    let allowed = !me.is_none()
+        && !Client::is_spectator()
+        && client::get(Global, Prop::AutomationAllowed) == Ok(1)
+        && client::get(me, Prop::IsDefeated) == Ok(0);
 
     let st = STATE.get_mut();
-    update_hud(st, show, allowed);
+    update_hud(st, allowed);
 
     if !allowed || !st.master_on() {
-        return;
-    }
-    if client::get(me, Prop::IsDefeated).unwrap_or(1) != 0 {
         return;
     }
     let now = client::frame();

@@ -10,7 +10,7 @@ The separate [AutoPlay Bot](../autoplay-bot) plays a computer seat.
 2. Pick the co-pilot and enable **Allow Automation**. In 0.5.4 both settings
    are in Skirmish. On newer builds you can also use **Options → Extensions**.
    This permission allows other client modules in the match to issue orders too.
-3. Start Skirmish. Click **Settings** at the top left to choose tasks, then
+3. Start Skirmish. Click **Settings** above the lower-left command bar to choose tasks, then
    **Close** to hide the panel. Click **Auto Commander** to start or stop.
 
 Each match starts with Auto Commander off. The individual task choices carry

@@ -15,6 +15,7 @@ const prop = { defeated: 87, enabled: 101, label: 151, visible: 156, dismissable
 function match(saved, allowed = true) {
   const nodes = new Map();
   let decisions = 0;
+  let spectator = false, defeated = false;
   const host = {
     client_log() {},
     client_action: () => 0,
@@ -25,7 +26,10 @@ function match(saved, allowed = true) {
     client_name_of: () => 4,
     client_rules_get: () => 4,
     client_get(ref, key, out) {
-      const values = { [prop.defeated]: 0n, [prop.viewer]: 1n, [prop.spectator]: 0n, [prop.automation]: BigInt(allowed) };
+      const values = {
+        [prop.defeated]: BigInt(defeated), [prop.viewer]: 1n,
+        [prop.spectator]: BigInt(spectator), [prop.automation]: BigInt(allowed),
+      };
       if (!(key in values)) return 4;
       memory().setBigInt64(out, values[key], true);
       return 0;
@@ -75,6 +79,10 @@ function match(saved, allowed = true) {
     labels: () => buttons().map(([, node]) => node[prop.label]),
     saved: () => saved,
     decisions: () => decisions,
+    availability(state) {
+      ({ allowed = true, spectator = false, defeated = false } = state);
+      render();
+    },
     click(label) {
       const button = buttons().find(([, node]) => node[prop.label] === label);
       assert.ok(button, 'Missing button ' + label);
@@ -114,7 +122,22 @@ test('old saved master flags cannot start a match or override disabled automatio
   for (const old of [[15], [2, 255, 1, 0], [3, 31]]) {
     assert.equal(match(old).labels()[0], 'Auto Commander: OFF');
     const locked = match(old, false);
-    assert.equal(locked.labels()[0], 'Auto Commander: LOCKED');
+    assert.deepEqual(locked.labels(), []);
     assert.equal(locked.decisions(), 0);
+  }
+});
+
+test('permission loss, watching and defeat hide every control and stop new decisions', () => {
+  for (const state of [{ allowed: false }, { spectator: true }, { defeated: true }]) {
+    const game = match();
+    game.click('Settings');
+    game.click('Auto Commander: OFF');
+    assert.equal(game.decisions(), 1);
+    game.availability(state);
+    assert.deepEqual(game.labels(), []);
+    assert.equal(game.decisions(), 1);
+    game.availability({});
+    assert.deepEqual(game.labels(), ['Auto Commander: OFF', 'Settings']);
+    assert.equal(game.decisions(), 1);
   }
 });
