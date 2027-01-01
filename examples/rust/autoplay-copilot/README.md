@@ -16,8 +16,11 @@ The separate [AutoPlay Bot](../autoplay-bot) plays a computer seat.
    to put those switches away.
 
 Each match starts with Auto Commander off. The individual task choices carry
-over when storage is available. Turning it off stops new orders. The game
-can still finish orders already given.
+over when storage is available. Turning off the last task stops Auto
+Commander. With no tasks enabled, clicking **Auto Commander** opens
+**Settings**. Choose a task, then click **Auto Commander** to start.
+
+Stopping prevents new orders. The game can still finish orders already given.
 
 | Task | What it does |
 | --- | --- |

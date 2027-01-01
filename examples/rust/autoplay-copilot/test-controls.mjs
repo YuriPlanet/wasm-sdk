@@ -222,6 +222,32 @@ test('all task switches work, persist, and leave the next match under manual con
   assert.deepEqual(game.labels(), ['Auto Commander: OFF', 'Settings']);
 });
 
+test('an empty task list stays off and the start button opens Settings', () => {
+  const game = match();
+  game.click('Auto Commander: OFF');
+  game.click('Settings');
+  for (const task of ['Build Base', 'Train Army', 'Fight & Attack', 'Superweapons']) {
+    game.click(task + ': ON');
+  }
+  assert.equal(game.labels()[0], 'Auto Commander: OFF');
+  const stopped = game.decisions();
+  game.advance(1000);
+  assert.equal(game.decisions(), stopped);
+  game.click('Close');
+  game.click('Auto Commander: OFF');
+  assert.deepEqual(game.labels(), ['Auto Commander: OFF', 'Close', 'Build Base: OFF',
+    'Train Army: OFF', 'Fight & Attack: OFF', 'Superweapons: OFF']);
+
+  const next = match(game.onExit());
+  next.click('Auto Commander: OFF');
+  assert.deepEqual(next.labels(), game.labels());
+  next.click('Build Base: OFF');
+  assert.equal(next.decisions(), 0);
+  next.click('Auto Commander: OFF');
+  assert.equal(next.labels()[0], 'Auto Commander: ON');
+  assert.equal(next.decisions(), 1);
+});
+
 test('old saved master flags cannot start a match or override disabled automation', () => {
   for (const old of [[15], [2, 255, 1, 0], [3, 31]]) {
     assert.equal(match(old).labels()[0], 'Auto Commander: OFF');

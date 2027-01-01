@@ -26,7 +26,7 @@ const FLAG_BASE: u8 = 1 << 1;
 const FLAG_TRAIN: u8 = 1 << 2;
 const FLAG_COMBAT: u8 = 1 << 3;
 const FLAG_SUPERWEAPON: u8 = 1 << 4;
-const DEFAULT_FLAGS: u8 = FLAG_MASTER | FLAG_BASE | FLAG_TRAIN | FLAG_COMBAT | FLAG_SUPERWEAPON;
+const TASK_FLAGS: u8 = FLAG_BASE | FLAG_TRAIN | FLAG_COMBAT | FLAG_SUPERWEAPON;
 
 /// Idle combat units required before launching a coordinated attack wave.
 const ATTACK_WAVE_SIZE: usize = 6;
@@ -161,7 +161,7 @@ struct CopilotState {
 impl CopilotState {
     const fn new() -> Self {
         Self {
-            flags: DEFAULT_FLAGS & !FLAG_MASTER,
+            flags: TASK_FLAGS,
             settings_open: false,
             prefs_dirty: false,
             write_wait: 0.0,
@@ -233,7 +233,7 @@ impl CopilotState {
             return;
         };
         if bytes.len() >= 2 && bytes[0] == PREFS_VERSION {
-            self.flags = bytes[1] & DEFAULT_FLAGS;
+            self.flags = bytes[1] & TASK_FLAGS;
         } else if bytes.len() >= 4 && bytes[0] == 2 {
             // Migrate v2 9-bit toggle layout into the simplified 4-toggle layout.
             let old = u16::from(bytes[1]) | (u16::from(bytes[2]) << 8);
@@ -780,6 +780,9 @@ fn update_hud(st: &mut CopilotState, show: bool) {
 
 fn toggle_task(st: &mut CopilotState, bit: u8) {
     st.flags ^= bit;
+    if !st.has_flag(TASK_FLAGS) {
+        st.flags &= !FLAG_MASTER;
+    }
     // Send every change immediately so even a match ending now can save it.
     let data = [PREFS_VERSION, st.flags & !FLAG_MASTER, 1];
     st.prefs_dirty = Storage::write(PREFS_KEY, &data).is_ok();
@@ -792,7 +795,12 @@ fn on_click(event: &ClientEventRecord) {
         return;
     }
     if node == BTN_MASTER.get() {
-        st.flags ^= FLAG_MASTER;
+        if st.has_flag(TASK_FLAGS) {
+            st.flags ^= FLAG_MASTER;
+        } else {
+            // Let the player choose a task before starting.
+            st.settings_open = true;
+        }
     } else if node == BTN_SETTINGS.get() {
         st.settings_open = !st.settings_open;
     } else if node == BTN_BASE.get() {
